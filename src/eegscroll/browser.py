@@ -104,17 +104,75 @@ WATCHER_JS = r"""
 """
 
 
+# TV overlay: headset status dot plus a big toast per command
+HUD_JS = r"""
+(() => {
+  if (window.top !== window || window.__hud) return;
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;font:600 18px system-ui;' +
+    'color:#fff;background:rgba(0,0,0,.55);padding:8px 14px;border-radius:20px;pointer-events:none;display:none';
+  const toast = document.createElement('div');
+  toast.style.cssText = 'position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:2147483647;' +
+    'font:700 64px system-ui;color:#fff;background:rgba(0,0,0,.6);padding:20px 40px;border-radius:24px;' +
+    'opacity:0;transition:opacity .25s;pointer-events:none';
+  const colors = { 'ok': '#3c3', 'check fit': '#f90', 'no signal': '#e33' };
+  let timer = null;
+
+  // Most visible video, playing or paused
+  const mainVideo = () => {
+    const area = (v) => { const r = v.getBoundingClientRect();
+      return Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) * Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)); };
+    return [...document.querySelectorAll('video')].sort((a, b) => area(b) - area(a))[0] || null;
+  };
+
+  window.__hud = {
+    status: (s) => { box.style.display = ''; box.innerHTML = '<span style="color:' + (colors[s] || '#ccc') + '">&#9679;</span> headset ' + s; },
+    toast: (text) => { toast.textContent = text; toast.style.opacity = 1;
+      clearTimeout(timer); timer = setTimeout(() => { toast.style.opacity = 0; }, 900); },
+    togglePause: () => { const v = mainVideo(); if (!v) return 'none';
+      if (v.paused) { v.play(); return 'play'; } v.pause(); return 'pause'; },
+
+    // Click the biggest heart beside the main video (comment hearts are smaller)
+    like: () => { const v = mainVideo(); if (!v) return 'none';
+      const r = v.getBoundingClientRect();
+      const beside = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.bottom > r.top && b.top < r.bottom; };
+      const heart = [...document.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]')].filter(beside)
+        .sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
+      if (!heart) return 'no like button';
+      if (heart.getAttribute('aria-label') === 'Unlike') return 'liked';
+      (heart.closest('[role="button"], button') || heart.parentElement).click();
+      return 'like'; },
+  };
+  const mount = () => document.body.append(box, toast);
+  document.body ? mount() : addEventListener('DOMContentLoaded', mount);
+})();
+"""
+
+# What each command does and the toast it shows
+TOASTS = {
+    "next": "\u23ed Next",
+    "prev": "\u23ee Back",
+    "play": "\u25b6 Play",
+    "pause": "\u23f8 Pause",
+    "like": "\u2665 Like",
+    "liked": "\u2665 Already liked",
+}
+
+
 class ReelWatcher:
     """Opens Reels, collects key presses and reel starts.
 
     decide(reel, watched_s) -> True makes the watcher scroll on;
     this is where the EEG model plugs in later. None = scroll by hand.
+    decide may also return "next", "prev", "pause" or "like" (couch mode);
+    tv=True opens full screen with the status/toast overlay.
     """
 
     def __init__(
         self,
         decide: Callable[[dict, float], bool] | None = None,
         max_reels: int | None = None,
+        tv: bool = False,
     ) -> None:
         self.keys: list[dict] = []
         self.videos: list[dict] = []
@@ -124,6 +182,9 @@ class ReelWatcher:
         self.stop = threading.Event()
         self._offset = unix_to_clock_offset()
         self._left: dict | None = None
+        self.tv = tv
+        self.commands: list[dict] = []
+        self._shown_status: str | None = None
 
     def _report(self, event: dict) -> None:
         # Browser Unix time -> shared clock time
@@ -152,12 +213,36 @@ class ReelWatcher:
         if reel is self._left:
             return  # already scrolled; waiting for the next reel to appear
 
-        # Scroll with a real key press so the page logs it like a human one
+        # True means "next"; couch mode can also say prev/pause/like
         watched = now() - reel["t"]
-        if self.decide(reel, watched):
+        action = self.decide(reel, watched)
+        if action is True:
+            action = "next"
+        if not action:
+            return
+
+        # Arrow keys scroll, so the page logs them like human presses
+        if action == "next":
             page.keyboard.press("ArrowDown")
             self._left = reel
             self.auto_scrolls.append({"t": now(), "video_id": reel["video_id"], "watched": watched})
+        elif action == "prev":
+            page.keyboard.press("ArrowUp")  # no _left: on the first reel nothing changes
+        elif action == "pause":
+            action = page.evaluate("window.__hud ? window.__hud.togglePause() : 'none'")
+        elif action == "like":
+            action = page.evaluate("window.__hud ? window.__hud.like() : 'none'")
+        self.commands.append({"t": now(), "video_id": reel["video_id"], "action": action})
+        print(f"  command: {action}")
+        if self.tv:
+            page.evaluate("(t) => window.__hud && window.__hud.toast(t)", TOASTS.get(action, action))
+
+    def _show_status(self, page) -> None:
+        """Push the headset status to the overlay when it changes."""
+        status = getattr(self.decide, "status", None)
+        if self.tv and status and status != self._shown_status:
+            page.evaluate("(s) => window.__hud && window.__hud.status(s)", status)
+            self._shown_status = status
 
     def run(self, url: str = REELS_URL) -> None:
         """Block until q is pressed or the window closes."""
@@ -171,12 +256,13 @@ class ReelWatcher:
                 channel="chrome",
                 headless=False,
                 viewport=None,
-                args=["--autoplay-policy=no-user-gesture-required"],
+                args=["--autoplay-policy=no-user-gesture-required"] + (["--start-fullscreen"] if self.tv else []),
             )
 
             # Connect page script to Python, then open Reels
             context.expose_function("eegReport", self._report)
             context.add_init_script(WATCHER_JS)
+            context.add_init_script(HUD_JS)  # overlay stays hidden unless used
             page = context.pages[0] if context.pages else context.new_page()
             page.goto(url)
 
@@ -185,6 +271,7 @@ class ReelWatcher:
                 while not self.stop.is_set() and not page.is_closed():
                     page.wait_for_timeout(100)
                     self._maybe_auto_scroll(page)
+                    self._show_status(page)
             except PlaywrightError:
                 pass  # window closed by the user
             finally:

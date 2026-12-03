@@ -36,8 +36,39 @@ Goal: skip vs. watch on Instagram Reels from the first 3 s of Muse 2 EEG.
 
 - [ ] Install `muselsl` and confirm it runs on the Mac (`muselsl list`), before the headset arrives.
 - [ ] Run the band-power code on a practice Muse dataset and look at the spectrum (1/f slope, alpha bump, 60 Hz line). Needs a small CSV loader for that dataset.
+- [x] Live viewer (`scripts/live_view.py`): traces, contact, blinks, spectrum, band history.
 - [ ] Get the Muse 2 streaming into LSL with `muselsl stream`, then `python scripts/record.py --eeg muse`.
-- [ ] Do a few hard blinks and confirm they line up in the EEG and the webcam rows.
+- [ ] Do a few hard blinks, then `python scripts/inspect_session.py data/sessions/<id>`: EEG blinks should match webcam blinks; tune `BLINK_UV` in `clean.py` if not.
+- [ ] On the first real session, check the contact gate on the inspect plot (grey = dropped) and adjust `FLAT_UV` / `LOOSE_UV`.
+
+## Data quality (plan C: blink control demo + passive skip experiment)
+
+- [x] Live fit check before recording (`quality.py`): wait until AF7/AF8 are clean for 30 s.
+- [x] Cued calibration with markers (`scripts/calibrate.py`): alpha check, fitted blink threshold, double-blink hit rate.
+- [x] Contact gate and brain features use AF7/AF8 only; TP9/TP10 are jaw sensors.
+- [x] Double-blink scroll control (`--control blink`).
+- [ ] First real calibration: report numbers pass (AF7/AF8 <10% bad, alpha ratio >1.2, 9-10/10 doubles).
+- [ ] ~6 passive 15-min sessions before 12/8, each after a calibration.
+
+## Couch mode (EEG remote for Reels on a TV)
+
+- [x] Gesture control: double blink = next, jaw hold = pause/play (`gestures.py`, `scripts/couch.py`).
+- [x] TV overlay: full screen, headset status dot, big toast per command.
+- [x] Calibration times held jaw clenches and scores the jaw-hold detector.
+- [x] Recalibrate with the new jaw-hold step (12/1: blink threshold re-picked by sweep, 10/10 and 0 false).
+- [x] 12/1 tests: headset never dropped (no sample gaps); orange status was blinks, fixed. Unpause missed because jaw
+      rest level doubles while watching; jaw threshold now follows rest level. Replayed: cal holds 5/5, 1 false/8 min.
+- [x] First `gesture_test.py` (12/1): jaw hold 8/8, double blink 5/8 (+1 late), 2 unasked. Misses = weaker 2nd blink
+      while watching; now the 2nd blink needs only 70% of threshold and calibration takes the lowest passing
+      threshold (340 µV). Replay: double blink 7/8, jaw 8/8, 2 unasked.
+- [x] 3 couch sessions on the new thresholds (12/1 evening, ~17 min): 71 next, 19 pause/play, no keyboard.
+- [x] Head tilt (accelerometer): left = back (undo a false next), right = like. Fake-page test passes.
+- [ ] `live_view.py`: check head roll says LEFT/RIGHT the right way round (else flip `LEFT_SIGN`).
+- [ ] Rerun `gesture_test.py` with `--acc` (want 7/8+ blink/jaw, 4/5+ each tilt, at most 1 unasked).
+- [ ] Faster feedback: show a small "blink 1" hint after the first blink so you know it counted.
+- [ ] 10 min with `live_view.py`: do look left/right, eyebrow raise and nod show up cleanly? Candidates for "back" and "like".
+- [ ] Real test on instagram.com: does pause/play work, does ArrowUp go back, how many false commands in 15 min?
+- [ ] Try it on the TV from the couch (Bluetooth range, overlay readable).
 
 ## Data collection
 
@@ -50,7 +81,12 @@ Goal: skip vs. watch on Instagram Reels from the first 3 s of Muse 2 EEG.
 - [x] Cut a 3 s window from the start of each reel (tune the length on real data).
 - [x] Compute EEG features: band power per channel and the engagement index.
 - [x] Compute webcam features: blink rate and head movement.
-- [ ] Add a high-pass filter and drop windows with blink/motion artifacts.
+- [x] Filter 1-40 Hz + notch; drop windows with bad contact; count blinks and jaw tension as features (`clean.py`).
+- [x] Add noise-robust metrics: log power medians, drift, frontal asymmetry, Hjorth, spectral and sample entropy.
+- [x] Metric sweep: AUC and permutation p per feature (`scripts/sweep_metrics.py`).
+- [ ] Run the sweep on a few real sessions; keep the families that hold up, drop the rest before training.
+- [ ] Log the Muse accelerometer/gyro stream (head motion before a swipe; veto EEG during movement).
+- [ ] Onset-locked average: mean EEG in the first second after reel start, watched vs. skipped.
 - [ ] Add a margin so the window ends well before the key press (motor planning leak).
 
 ## Modeling

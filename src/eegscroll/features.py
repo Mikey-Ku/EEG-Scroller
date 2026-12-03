@@ -1,8 +1,11 @@
-"""EEG band power and webcam features per video."""
+"""EEG band power, noise-robust metrics and webcam features per video."""
 
 import numpy as np
 import pandas as pd
 from scipy.signal import welch
+from scipy.spatial.distance import pdist
+
+from eegscroll.clean import band_filter
 
 # Frequency bands in Hz: (low, high)
 BANDS: dict[str, tuple[float, float]] = {
@@ -15,23 +18,29 @@ BANDS: dict[str, tuple[float, float]] = {
 TOTAL_RANGE: tuple[float, float] = (1.0, 40.0)
 
 
+def _spectrum(x: np.ndarray, sfreq: float) -> tuple[np.ndarray, np.ndarray, float]:
+    """Welch PSD along the last axis -> (freqs, psd, bin width)."""
+    nperseg = min(x.shape[-1], int(sfreq))
+    freqs, psd = welch(x, fs=sfreq, nperseg=nperseg, axis=-1)
+    return freqs, psd, freqs[1] - freqs[0]
+
+
+def _band_powers(x: np.ndarray, sfreq: float) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """Absolute power per band and total power, over the last axis."""
+    freqs, psd, df = _spectrum(x, sfreq)
+
+    def power(lo: float, hi: float) -> np.ndarray:
+        return psd[..., (freqs >= lo) & (freqs < hi)].sum(axis=-1) * df
+
+    return {b: power(lo, hi) for b, (lo, hi) in BANDS.items()}, power(*TOTAL_RANGE)
+
+
 def band_power(windows: np.ndarray, sfreq: float, ch_names: list[str]) -> pd.DataFrame:
     """Windows (n_videos, n_channels, n_samples) -> feature table.
 
     Columns like AF7_alpha_abs, AF7_alpha_rel, AF7_engagement.
     """
-    # Power spectrum per window and channel
-    nperseg = min(windows.shape[-1], int(2 * sfreq))
-    freqs, psd = welch(windows, fs=sfreq, nperseg=nperseg, axis=-1)
-    df = freqs[1] - freqs[0]
-
-    # Area under the spectrum between two frequencies
-    def power(lo: float, hi: float) -> np.ndarray:
-        mask = (freqs >= lo) & (freqs < hi)
-        return psd[..., mask].sum(axis=-1) * df
-
-    total = power(*TOTAL_RANGE)
-    absolute = {band: power(lo, hi) for band, (lo, hi) in BANDS.items()}
+    absolute, total = _band_powers(windows, sfreq)
 
     # Readable columns per channel and band
     cols: dict[str, np.ndarray] = {}
@@ -43,6 +52,81 @@ def band_power(windows: np.ndarray, sfreq: float, ch_names: list[str]) -> pd.Dat
         # Engagement index: beta / (alpha + theta)
         cols[f"{ch}_engagement"] = absolute["beta"][:, c] / (absolute["alpha"][:, c] + absolute["theta"][:, c])
     return pd.DataFrame(cols)
+
+
+def sample_entropy(x: np.ndarray, m: int = 2, r_frac: float = 0.2) -> float:
+    """Regularity of one signal: low = repetitive, high = irregular."""
+    r = r_frac * x.std()
+    if r == 0:
+        return np.nan
+
+    # Count template pairs within r, for lengths m and m+1
+    def matches(k: int) -> int:
+        emb = np.lib.stride_tricks.sliding_window_view(x, k)[: len(x) - m]
+        return int((pdist(emb, "chebyshev") <= r).sum())
+
+    b, a = matches(m), matches(m + 1)
+    return float(-np.log(a / b)) if a > 0 and b > 0 else np.nan
+
+
+def robust_features(windows: np.ndarray, sfreq: float, ch_names: list[str]) -> pd.DataFrame:
+    """Metrics that survive noise better than raw band power.
+
+    log power medians over 1 s pieces, drift across the window,
+    frontal asymmetry, Hjorth shape, spectral and sample entropy.
+    """
+    n_videos, n_ch, n_samples = windows.shape
+    cols: dict[str, np.ndarray] = {}
+
+    # Log power per 1 s piece: (videos, channels, pieces)
+    n = int(sfreq)
+    n_pieces = n_samples // n
+    pieces = windows[:, :, : n_pieces * n].reshape(n_videos, n_ch, n_pieces, n)
+    log_pw = {b: np.log(p + 1e-12) for b, p in _band_powers(pieces, sfreq)[0].items()}
+
+    for c, ch in enumerate(ch_names):
+        for band in BANDS:
+            # Median resists one bad second; drift = last piece minus first
+            cols[f"{ch}_{band}_logmed"] = np.median(log_pw[band][:, c], axis=-1)
+            cols[f"{ch}_{band}_drift"] = log_pw[band][:, c, -1] - log_pw[band][:, c, 0]
+
+    # Frontal asymmetry: right (AF8) minus left (AF7) log power
+    for band in ("alpha", "beta"):
+        cols[f"asym_{band}"] = cols[f"AF8_{band}_logmed"] - cols[f"AF7_{band}_logmed"]
+
+    # Hjorth mobility and complexity from signal derivatives
+    d1 = np.diff(windows, axis=-1)
+    d2 = np.diff(d1, axis=-1)
+    mob = np.sqrt(d1.var(axis=-1) / windows.var(axis=-1))
+    mob_d1 = np.sqrt(d2.var(axis=-1) / d1.var(axis=-1))
+    for c, ch in enumerate(ch_names):
+        cols[f"{ch}_mobility"] = mob[:, c]
+        cols[f"{ch}_complexity"] = mob_d1[:, c] / mob[:, c]
+
+    # Spectral entropy of the 1-40 Hz spectrum, 0 = one peak, 1 = flat
+    freqs, psd, _ = _spectrum(windows, sfreq)
+    keep = (freqs >= TOTAL_RANGE[0]) & (freqs < TOTAL_RANGE[1])
+    p = psd[..., keep]
+    p = p / p.sum(axis=-1, keepdims=True)
+    spec_ent = -(p * np.log(p + 1e-12)).sum(axis=-1) / np.log(p.shape[-1])
+    for c, ch in enumerate(ch_names):
+        cols[f"{ch}_spec_entropy"] = spec_ent[:, c]
+
+    # Sample entropy per band-filtered channel
+    for band, lim in BANDS.items():
+        filt = band_filter(windows, sfreq, lim)
+        for c, ch in enumerate(ch_names):
+            cols[f"{ch}_{band}_sampen"] = np.array([sample_entropy(filt[v, c]) for v in range(n_videos)])
+    return pd.DataFrame(cols)
+
+
+def artifact_features(flags: np.ndarray) -> pd.DataFrame:
+    """Flags (n_videos, 3, n_samples) = bad, blink, jaw masks cut per window."""
+    blink = flags[:, 1]
+    rises = (np.diff(blink, axis=-1) == 1).sum(axis=-1) + blink[:, 0]
+    return pd.DataFrame(
+        {"eeg_blink_count": rises, "eeg_blink_frac": blink.mean(axis=-1), "jaw_frac": flags[:, 2].mean(axis=-1)}
+    )
 
 
 def zscore_within_session(features: pd.DataFrame, session_ids: pd.Series) -> pd.DataFrame:

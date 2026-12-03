@@ -16,6 +16,8 @@ class EEGSource:
     def __init__(self) -> None:
         self._times: list[np.ndarray] = []
         self._samples: list[np.ndarray] = []
+        self._acc_times: list[np.ndarray] = []  # accelerometer, if streamed
+        self._acc: list[np.ndarray] = []
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self.error: str | None = None
@@ -30,6 +32,39 @@ class EEGSource:
 
     def _run(self) -> None:
         raise NotImplementedError
+
+    def recent(self, seconds: float) -> tuple[np.ndarray, np.ndarray]:
+        """Last few seconds as (eeg (channels, samples), times), for live checks."""
+        # Same number of chunks from both lists (thread may append mid-read)
+        n = min(len(self._times), len(self._samples))
+        need, got, k = int(seconds * SFREQ), 0, n
+        while k > 0 and got < need:
+            k -= 1
+            got += len(self._times[k])
+        if k == n:
+            return np.empty((len(CHANNELS), 0)), np.empty(0)
+        x = np.concatenate(self._samples[k:n]).T[:, -need:]
+        return x, np.concatenate(self._times[k:n])[-need:]
+
+    def recent_acc(self, seconds: float) -> tuple[np.ndarray, np.ndarray]:
+        """Last few seconds of accelerometer as (acc (3, samples), times)."""
+        n = min(len(self._acc_times), len(self._acc))
+        if n == 0:
+            return np.empty((3, 0)), np.empty(0)
+
+        # Walk back over chunks until the window is covered
+        start = self._acc_times[n - 1][-1] - seconds
+        k = n
+        while k > 0 and self._acc_times[k - 1][-1] > start:
+            k -= 1
+        a, t = np.concatenate(self._acc[k:n]), np.concatenate(self._acc_times[k:n])
+        return a[t > start].T, t[t > start]
+
+    def acc_arrays(self) -> tuple[np.ndarray, np.ndarray]:
+        """All accelerometer samples as (acc (samples, 3), times)."""
+        if not self._acc_times:
+            return np.empty((0, 3)), np.empty(0)
+        return np.concatenate(self._acc), np.concatenate(self._acc_times)
 
     def to_arrays(self) -> tuple[np.ndarray, np.ndarray]:
         """Return (eeg (channels, samples), times)."""
@@ -75,12 +110,24 @@ class MuseLSL(EEGSource):
 
         # Clock sync maps Muse times onto our clock
         inlet = StreamInlet(streams[0], processing_flags=proc_clocksync | proc_dejitter)
+
+        # Accelerometer only if `muselsl stream --acc` (head tilts)
+        acc_streams = resolve_byprop("type", "ACC", timeout=2)
+        acc_inlet = StreamInlet(acc_streams[0], processing_flags=proc_clocksync) if acc_streams else None
+        if acc_inlet is None:
+            print("No accelerometer stream: head tilts off (add --acc to muselsl stream).")
+
         while not self._stop.is_set():
             x, t = inlet.pull_chunk(timeout=0.5)
             if t:
                 # Muse sends 5 channels; keep first 4
                 self._times.append(np.asarray(t))
                 self._samples.append(np.asarray(x)[:, : len(CHANNELS)])
+            if acc_inlet:
+                a, ta = acc_inlet.pull_chunk(timeout=0.0)
+                if ta:
+                    self._acc_times.append(np.asarray(ta))
+                    self._acc.append(np.asarray(a))
 
 
 def make_source(kind: str) -> EEGSource:

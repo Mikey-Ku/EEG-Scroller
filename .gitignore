@@ -7,5 +7,6 @@ data/raw/*
 !data/raw/.gitkeep
 # Recorded sessions, trained models, browser login
 data/sessions/
+data/calibration/
 models/
 .browser_profile/

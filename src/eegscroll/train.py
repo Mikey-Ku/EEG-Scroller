@@ -7,9 +7,10 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 
+from eegscroll.clean import BRAIN, artifact_masks, bandpass
 from eegscroll.data import CHANNELS, SESSIONS_DIR, SFREQ, Session, load_all_sessions
 from eegscroll.evaluate import evaluate_models, permutation_p_value, print_feature_importance
-from eegscroll.features import band_power, webcam_features, zscore_within_session
+from eegscroll.features import artifact_features, band_power, robust_features, webcam_features, zscore_within_session
 from eegscroll.labels import boundaries, build_video_table
 from eegscroll.models import get_models
 from eegscroll.windows import covered_mask, cut_windows
@@ -40,9 +41,24 @@ def session_features(
     if videos.empty:
         return videos, pd.DataFrame()
 
-    # EEG band power per video window
-    windows = cut_windows(rec.eeg, rec.eeg_times, videos, window_s, SFREQ)
-    X = band_power(windows, SFREQ, CHANNELS)
+    # Drop windows where AF7/AF8 lost contact; keep blink and jaw as flags
+    masks = artifact_masks(rec.eeg, SFREQ, CHANNELS)
+    flags = np.stack([masks["bad"], masks["blink"], masks["jaw"]]).astype(float)
+    flags = cut_windows(flags, rec.eeg_times, videos, window_s, SFREQ)
+    ok = flags[:, 0].max(axis=-1) == 0
+    if not ok.all():
+        print(f"  {rec.session_id}: dropped {int((~ok).sum())} reel(s) with bad AF7/AF8 contact")
+    videos, flags = videos[ok].reset_index(drop=True), flags[ok]
+    if videos.empty:
+        return videos, pd.DataFrame()
+
+    # Filtered AF7/AF8 per video window -> power, robust metrics, artifact counts
+    brain = [CHANNELS.index(c) for c in BRAIN]
+    windows = cut_windows(bandpass(rec.eeg[brain], SFREQ), rec.eeg_times, videos, window_s, SFREQ)
+    X = pd.concat(
+        [band_power(windows, SFREQ, BRAIN), robust_features(windows, SFREQ, BRAIN), artifact_features(flags)],
+        axis=1,
+    )
 
     # Add face features when the webcam ran
     if session.frames is not None:

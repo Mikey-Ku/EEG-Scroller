@@ -9,8 +9,8 @@ Webcam face data is a side signal: it is there to check that an EEG result is no
 
 ## Pipeline
 ```
-record (session) → save (data) → label (labels) → cut windows (windows)
-→ band power (features) → model (models) → leave-one-session-out test (evaluate) → retrain + save (train)
+record (session) → save (data) → label (labels) → filter + contact gate (clean) → cut windows (windows)
+→ band power + robust metrics (features) → model (models) → leave-one-session-out test (evaluate) → retrain + save (train)
 ```
 
 ## Setup
@@ -40,6 +40,18 @@ python scripts/record.py --no-webcam --notes "Mikey, library"
 4. The session is saved to `data/sessions/<date-time>/`, then the model retrains on **all** sessions
    and is saved to `models/latest.joblib`.
 
+### Recording day checklist (Muse 2)
+1. Terminal 1: `muselsl stream --lsltime` (leave it open).
+2. Terminal 2: `python scripts/calibrate.py --eeg muse --notes "<name>"` (~5 min).
+   It waits until AF7/AF8 settle (fit check), then gives sound cues: eyes open 60 s,
+   eyes closed 60 s, 10 blinks, 10 double blinks, 5 jaw clenches. It prints a report and
+   saves thresholds to `data/calibration/latest.json`. Look for: AF7/AF8 under 10% bad,
+   alpha ratio > 1.2, double blinks caught 9-10/10.
+3. Passive data: `python scripts/record.py --eeg muse --real-only --no-webcam --notes "..."`, 15 min, scroll normally.
+4. Control demo: `python scripts/record.py --eeg muse --control blink --no-retrain` — double blink to skip.
+
+Only AF7/AF8 are used for brain features and the contact gate; TP9/TP10 only detect jaw tension.
+
 ### With the Muse 2
 In one terminal, keep the headset streaming (`--lsltime` is required; without it EEG
 timestamps won't line up with the reels):
@@ -49,6 +61,40 @@ muselsl stream --lsltime
 Then in another terminal, for real sessions:
 ```bash
 python scripts/record.py --eeg muse --real-only --notes "..."
+```
+
+## Couch mode (watch Reels on a TV, control with the headset)
+```bash
+muselsl stream --lsltime --acc            # terminal 1 (--acc = accelerometer for head tilts)
+python scripts/calibrate.py --eeg muse    # once per wear: fits blink and jaw thresholds
+python scripts/couch.py                   # full-screen Reels; --eeg sim to try without a headset
+```
+| Gesture | Action |
+|---|---|
+| Double blink | Next reel |
+| Clench jaw and **hold** ~1 s, then let go | Pause / play |
+| Tilt head to the left shoulder and straight back | Previous reel (also undoes a wrong "next") |
+| Tilt head to the right shoulder and straight back | Like |
+
+Tilts use the Muse accelerometer: past 20° from your resting angle and back within 2 s.
+Leaning or lying down never counts (no quick return). Without `--acc` tilts are just off.
+Check which way is "left" once in `live_view.py` (head roll line); if it's swapped, flip `LEFT_SIGN` in `gestures.py`.
+
+A dot in the corner shows headset contact (green ok, orange check fit, red no signal); each command flashes a big label.
+Mirror the laptop to the TV (HDMI or AirPlay). Commands are saved to `commands.csv` in the session folder.
+A short clench is ignored on purpose: strong blinks also raise the ear sensors for up to ~0.45 s.
+The jaw threshold follows your resting jaw level over the last 30 s (it about doubles while watching
+vs. calibration). The dot turns orange only for real contact trouble (13-30 Hz noise, so blinks don't count);
+while it is orange, gestures are ignored. Jaw too hard? `--jaw-sensitivity 1.15`. Too many false pauses? `0.85`.
+
+Scored test (spoken cues while Reels play, prints hits and false triggers):
+```bash
+python scripts/gesture_test.py
+```
+
+To see what the headset reads live (traces, contact, blinks, spectrum, band history):
+```bash
+python scripts/live_view.py
 ```
 
 ## Auto-scroller
@@ -74,6 +120,7 @@ python scripts/run_session.py    # retrain on saved sessions without recording (
 | `auto_scrolls.csv` | `t, video_id, watched` – scrolls made by the program (only in `--auto-scroll` sessions) |
 | `keys.csv` | `t, key` – every key press |
 | `face.csv` | `t, face, blink, yaw, pitch` – per webcam frame (if webcam on) |
+| `commands.csv`, `acc.csv` | couch mode: `t, video_id, action` per headset command; `t, x, y, z` accelerometer (with `--acc`) |
 | `meta.json` | session id, EEG source (`simulated`/`muse`), notes |
 
 All `t` values use the same LSL clock, so streams line up.
@@ -89,11 +136,33 @@ All `t` values use the same LSL clock, so streams line up.
 | `data.py` | Save/load session folders |
 | `labels.py` | Reel starts become one row per reel with a skip/watch label |
 | `windows.py` | Cuts the first N seconds of EEG from each reel (never the pre-scroll seconds) |
-| `features.py` | Welch band power (theta/alpha/beta), engagement index, per-session z-score; blink rate and head motion from the webcam |
+| `clean.py` | 1-40 Hz filter + 60 Hz notch; flags bad contact (flat/loose), blinks (AF7/AF8 slow swing) and jaw tension (TP9/TP10 fast RMS) per sample |
+| `features.py` | Welch band power (theta/alpha/beta), engagement index; robust metrics (log power medians, drift, frontal asymmetry, Hjorth, spectral and sample entropy); EEG blink/jaw counts; per-session z-score; blink rate and head motion from the webcam |
+| `gestures.py` | Couch-mode gestures: double blink = next, jaw hold = pause, head tilt = back/like; contact status for the TV overlay |
 | `models.py` | Dummy baseline, logistic regression, random forest |
 | `evaluate.py` | Leave-one-session-out balanced accuracy, permutation test, feature importances |
 | `train.py` | Builds the dataset from all sessions, picks the best model, saves it |
 | `synthetic.py` | Fake sessions with a known effect, for checking the pipeline |
+
+### Noise handling
+Consumer EEG is mostly artifact. The rules, borrowed from open Muse 2 projects
+([neuroscope](https://github.com/dopalici/neuroscope), [neurofeedback-muse](https://github.com/matpb/neurofeedback-muse)),
+live as constants at the top of `clean.py`:
+- **Contact gate.** Each 1 s chunk of each channel is bad if its spread is under 1.5 µV (no contact) or over 90 µV (loose).
+  A reel window touching a bad chunk is dropped from training. `retrain` prints how many.
+- **Blinks and jaw are features, not rejects.** A blink is a 0.5-6 Hz swing over 90 µV on AF7/AF8;
+  jaw tension is 20-44 Hz RMS over 28 µV on TP9/TP10. Each reel gets `eeg_blink_count`, `eeg_blink_frac`, `jaw_frac`.
+- **Metrics that resist noise** (after [Libert & Van Hulle 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC7514236/)):
+  median log power over 1 s pieces, drift across the window, AF8 minus AF7 asymmetry, Hjorth mobility and
+  complexity, spectral entropy and sample entropy per band.
+
+Two scripts show whether any of this works on your data:
+```bash
+python scripts/inspect_session.py data/sessions/<id>   # plot channels, reel starts, blink/jaw/bad spans; compare EEG blinks with webcam blinks
+python scripts/sweep_metrics.py                        # AUC + permutation p per feature, before training anything
+python scripts/sweep_metrics.py --synthetic            # sanity check: alpha features should dominate
+```
+Tune the thresholds on the inspect plot of a real Muse session before trusting the sweep.
 
 ### Labeling rules
 - A reel ends when the next reel appears (URL changes). The last reel of a session is dropped (it wasn't scrolled away).

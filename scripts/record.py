@@ -3,6 +3,8 @@
 Run: python scripts/record.py                          (you scroll; simulated EEG + webcam)
      python scripts/record.py --auto-scroll 5 --max-reels 20   (program scrolls every 5 s, 20 reels)
      python scripts/record.py --eeg muse               (after `muselsl stream`)
+     python scripts/record.py --eeg muse --control blink   (double blink scrolls; run calibrate.py first)
+     python scripts/couch.py                            (TV mode: full screen, blink + jaw gestures)
 """
 
 import argparse
@@ -21,6 +23,9 @@ def main() -> None:
     parser.add_argument("--notes", default="", help="who, where, anything odd")
     parser.add_argument("--auto-scroll", type=float, metavar="SEC", help="program scrolls after SEC seconds (timer stand-in for the model)")
     parser.add_argument("--max-reels", type=int, metavar="N", help="stop after N reels")
+    parser.add_argument("--control", choices=["blink", "gestures"], help="blink = double blink scrolls; gestures = also jaw hold pauses")
+    parser.add_argument("--no-fit-check", action="store_true", help="skip waiting for a good headset fit")
+    parser.add_argument("--tv", action="store_true", help="full screen with headset status and command toasts")
     args = parser.parse_args()
 
     # Record until q, window closed, or max reels
@@ -30,6 +35,9 @@ def main() -> None:
         notes=args.notes,
         scroll_after=args.auto_scroll,
         max_reels=args.max_reels,
+        control=args.control,
+        fit_check=not args.no_fit_check,
+        tv=args.tv,
     )
 
     # Retrain on every saved session
