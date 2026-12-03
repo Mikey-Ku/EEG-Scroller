@@ -21,7 +21,7 @@ from eegscroll.control import DEFAULT_BLINK_SIGN, DEFAULT_BLINK_UV, blink_peaks,
 from eegscroll.data import CHANNELS, SFREQ
 from eegscroll.gestures import LEFT_SIGN, TILT_DEG, TILT_REST_S, head_roll
 from eegscroll.eeg_sources import make_source
-from eegscroll.quality import GOOD_UV
+from eegscroll.fit_check import GOOD_UV
 
 # How much signal each panel shows
 TRACE_S: float = 5.0
@@ -36,7 +36,7 @@ COLORS = {"ok": "tab:green", "meh": "tab:orange", "bad": "tab:red"}
 
 
 def status(sd: float) -> str:
-    """Contact word from 1 s spread, same rule as quality.py."""
+    """Contact word from 1 s spread, same rule as fit_check.py."""
     if sd < FLAT_UV or sd > LOOSE_UV:
         return "bad"
     return "ok" if sd <= GOOD_UV else "meh"

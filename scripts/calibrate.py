@@ -19,7 +19,7 @@ from eegscroll.calibration import analyze, print_report, run_protocol
 from eegscroll.control import CALIB_DIR, LATEST_CALIB
 from eegscroll.data import CHANNELS
 from eegscroll.eeg_sources import make_source
-from eegscroll.quality import wait_for_fit
+from eegscroll.fit_check import wait_for_fit
 
 
 def main() -> None:

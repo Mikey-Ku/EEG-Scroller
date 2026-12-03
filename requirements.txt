@@ -17,3 +17,8 @@ mediapipe>=0.10.14
 matplotlib>=3.8
 # Installs our own package (src/eegscroll)
 -e .
+# Desktop app (scripts/app.py): window, live plots, embedded Safari engine
+PySide6>=6.7
+pyqtgraph>=0.13
+pyobjc-framework-WebKit>=10; sys_platform == "darwin"
+pyobjc-framework-AVFoundation>=10; sys_platform == "darwin"

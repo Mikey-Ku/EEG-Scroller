@@ -10,3 +10,6 @@ data/sessions/
 data/calibration/
 models/
 .browser_profile/
+# Sessions taken out of training (kept, not committed)
+data/excluded/
+.DS_Store

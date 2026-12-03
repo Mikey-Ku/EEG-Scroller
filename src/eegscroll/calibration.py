@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from scipy.signal import welch
 
-from eegscroll.clean import BLINK_BAND, BRAIN, JAW_BAND, JAW_RMS_S, TEMPORAL, _moving_rms, artifact_masks, band_filter, bandpass
+from eegscroll.clean import BRAIN, JAW_BAND, JAW_RMS_S, TEMPORAL, _moving_rms, artifact_masks, band_filter, bandpass
 from eegscroll.clock import now
 from eegscroll.control import find_double_blinks, frontal_slow
 from eegscroll.data import CHANNELS, SFREQ

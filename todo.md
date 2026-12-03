@@ -1,6 +1,6 @@
 # EEG Scroller To-do
 
-Goal: skip vs. watch on Instagram Reels from the first 3 s of Muse 2 EEG.
+Goal: skip vs. watch on Instagram Reels from the first 1 s of Muse 2 EEG.
 
 ## Understanding
 
@@ -77,17 +77,19 @@ Goal: skip vs. watch on Instagram Reels from the first 3 s of Muse 2 EEG.
 
 ## Processing
 
-- [x] Turn reel starts and lengths into skip/watch labels (cutoff 0.9; tune on real data).
-- [x] Cut a 3 s window from the start of each reel (tune the length on real data).
+- [x] Turn reel starts and lengths into skip/watch labels (watch = stayed 5 s; was 90% of the reel).
+- [x] Cut a 1 s window from the start of each reel (was 3 s; 41% of real reels were left sooner).
 - [x] Compute EEG features: band power per channel and the engagement index.
 - [x] Compute webcam features: blink rate and head movement.
 - [x] Filter 1-40 Hz + notch; drop windows with bad contact; count blinks and jaw tension as features (`clean.py`).
 - [x] Add noise-robust metrics: log power medians, drift, frontal asymmetry, Hjorth, spectral and sample entropy.
 - [x] Metric sweep: AUC and permutation p per feature (`scripts/sweep_metrics.py`).
 - [ ] Run the sweep on a few real sessions; keep the families that hold up, drop the rest before training.
-- [ ] Log the Muse accelerometer/gyro stream (head motion before a swipe; veto EEG during movement).
+- [x] Log the Muse accelerometer (`acc.csv` when streaming with `--acc`; used for head tilts in couch mode).
+- [ ] Use it for skip prediction too: head motion before a swipe; veto EEG during movement.
 - [ ] Onset-locked average: mean EEG in the first second after reel start, watched vs. skipped.
-- [ ] Add a margin so the window ends well before the key press (motor planning leak).
+- [x] Add a margin so the window ends well before the key press (motor planning leak): 0.5 s.
+- [ ] Sliding-window labels: "will scroll in the next 2 s?" through the whole reel, for the auto-scroller.
 
 ## Modeling
 
@@ -99,7 +101,7 @@ Goal: skip vs. watch on Instagram Reels from the first 3 s of Muse 2 EEG.
 ## Demo
 
 - [ ] Write a replay script: load a saved session + `models/latest.joblib`, predict per reel, print predicted vs. real scroll.
-- [ ] Plug the model into `decide()` so the EEG window at 3 s decides the scroll (replaces the timer).
+- [ ] Plug the model into `decide()` so the EEG window at 1 s decides the scroll (replaces the timer).
 - [ ] **12/8:** Run the best model over a recorded session and show its scrolls next to the real ones.
 
 ## Final deliverables
