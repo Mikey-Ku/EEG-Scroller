@@ -1,11 +1,11 @@
-"""Fit check + cued calibration (~5 min). Run before each recording day.
+"""Fit check + cued calibration (~5 min). Run each time you put the headset on.
 
 Run: muselsl stream --lsltime          (other terminal, keep it open)
-     python scripts/calibrate.py --eeg muse --notes "Mikey"
+     python scripts/calibrate.py --eeg muse --notes "<name>"
      python scripts/calibrate.py --eeg sim --quick   (test without a headset)
 
 Saves data/calibration/<id>/ and data/calibration/latest.json,
-which the double-blink control (record.py --control blink) reads.
+which couch mode (couch.py) reads.
 """
 
 import argparse
@@ -14,9 +14,9 @@ from datetime import datetime
 
 import pandas as pd
 
-import eegscroll.calibration as calibration
-from eegscroll.calibration import analyze, print_report, run_protocol
-from eegscroll.control import CALIB_DIR, LATEST_CALIB
+import eegscroll.couch.calibration as calibration
+from eegscroll.couch.blinks import CALIB_DIR, LATEST_CALIB
+from eegscroll.couch.calibration import analyze, print_report, run_protocol
 from eegscroll.data import CHANNELS
 from eegscroll.eeg_sources import make_source
 from eegscroll.fit_check import wait_for_fit
@@ -61,7 +61,7 @@ def main() -> None:
     (out / "result.json").write_text(json.dumps(result, indent=2))
     print(f"\nSaved {out}")
 
-    # Only a passing calibration feeds the blink control
+    # Only a passing calibration feeds couch mode
     if not result["problems"]:
         LATEST_CALIB.write_text(json.dumps(result, indent=2))
         print(f"Updated {LATEST_CALIB.name}")

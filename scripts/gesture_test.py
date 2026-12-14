@@ -28,7 +28,7 @@ GAP_S: tuple[float, float] = (8.0, 12.0)
 START_DELAY_S: float = 12.0  # time to log in / let the page load
 
 # A command within this long after a cue counts for it
-ANSWER_S: float = 6.0  # spoken cue + reaction + gesture took 3-5 s on 12/1
+ANSWER_S: float = 6.0  # cue + reaction + gesture took 3-5 s
 EXPECT = {
     "double blink": {"next"},
     "hold jaw": {"pause", "play"},
@@ -93,7 +93,6 @@ def main() -> None:
     start = lambda w: threading.Thread(target=run_cues, args=(w, cues), daemon=True).start()
     out = record_session(
         args.eeg,
-        use_webcam=False,
         notes=f"gesture test {args.notes}".strip(),
         control="gestures",
         tv=True,

@@ -16,15 +16,14 @@ import pandas as pd
 from scipy.stats import rankdata
 
 from eegscroll.data import load_all_sessions
-from eegscroll.synthetic import make_synthetic_session
-from eegscroll.train import build_dataset
+from eegscroll.skip.synthetic import make_synthetic_session
+from eegscroll.skip.train import build_dataset
 
 N_PERMUTATIONS = 2000
 TOP = 25
 
 # Feature families, matched on column name
 FAMILIES = {
-    "webcam": ("face_present", "blink_rate", "head_motion"),
     "eeg_artifact": ("eeg_blink", "jaw_frac"),
     "sample_entropy": ("_sampen",),
     "spectral_entropy": ("_spec_entropy",),

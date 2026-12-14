@@ -14,11 +14,25 @@ import numpy as np
 import pandas as pd
 from scipy.signal import welch
 
-from eegscroll.clean import BRAIN, JAW_BAND, JAW_RMS_S, TEMPORAL, _moving_rms, artifact_masks, band_filter, bandpass
+from eegscroll.clean import (
+    BRAIN,
+    JAW_BAND,
+    JAW_RMS_S,
+    TEMPORAL,
+    _moving_rms,
+    artifact_masks,
+    band_filter,
+    bandpass,
+)
 from eegscroll.clock import now
-from eegscroll.control import find_double_blinks, frontal_slow
+from eegscroll.couch.blinks import find_double_blinks, frontal_slow
+from eegscroll.couch.gestures import (
+    jaw_holds,
+    jaw_rms,
+    jaw_thresholds,
+    rolling_baseline,
+)
 from eegscroll.data import CHANNELS, SFREQ
-from eegscroll.gestures import jaw_holds, jaw_rms, jaw_thresholds, rolling_baseline
 
 # Protocol: event, repeats, seconds each, instruction
 STEPS: list[tuple[str, int, float, str]] = [
@@ -207,6 +221,7 @@ def analyze(eeg: np.ndarray, times: np.ndarray, events: pd.DataFrame, sfreq: flo
 
 def print_report(r: dict) -> None:
     """Readable summary with pass/fail hints."""
+    # One line per check, with the value we want
     print("\n=== Calibration report ===")
     print("Bad contact during rest (%):", r["bad_pct_rest"], "  want AF7/AF8 under 10")
     print("Alpha eyes closed / open:", r["alpha_ratio"], "  want > 1.2 (real EEG)")
@@ -218,6 +233,7 @@ def print_report(r: dict) -> None:
     print("Jaw (per ear sensor):", r["jaw"])
     if "jaw_hold" in r:
         print(f"Jaw-hold detector (threshold {r['jaw_threshold']} µV):", r["jaw_hold"], "  want caught 5/5, false 0")
+    # Verdict: only a passing run feeds couch mode
     if r["problems"]:
         print("\nNOT USABLE, redo after fixing:")
         for p in r["problems"]:

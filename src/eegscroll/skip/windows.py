@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from eegscroll.labels import WINDOW_S
+from eegscroll.skip.labels import WINDOW_S
 
 
 def covered_mask(eeg_times: np.ndarray, videos: pd.DataFrame, window_s: float, sfreq: float) -> np.ndarray:

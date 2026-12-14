@@ -8,21 +8,45 @@ import pandas as pd
 from sklearn.base import clone
 
 from eegscroll.clean import BRAIN, artifact_masks, bandpass
-from eegscroll.data import CHANNELS, SESSIONS_DIR, SFREQ, Session, load_all_sessions
-from eegscroll.evaluate import evaluate_models, permutation_p_value, print_feature_importance
-from eegscroll.features import artifact_features, band_power, robust_features, webcam_features, zscore_within_session
-from eegscroll.labels import GAP_S, LABELS, STAY_S, WINDOW_S, boundaries, build_video_table, rating_labels
-from eegscroll.models import get_models
-from eegscroll.windows import covered_mask, cut_windows
+from eegscroll.data import (
+    CHANNELS,
+    ROOT,
+    SESSIONS_DIR,
+    SFREQ,
+    Session,
+    load_all_sessions,
+)
+from eegscroll.skip.evaluate import (
+    evaluate_models,
+    permutation_p_value,
+    print_feature_importance,
+)
+from eegscroll.skip.features import (
+    artifact_features,
+    band_power,
+    robust_features,
+    zscore_within_session,
+)
+from eegscroll.skip.labels import (
+    GAP_S,
+    LABELS,
+    STAY_S,
+    WINDOW_S,
+    boundaries,
+    build_video_table,
+    rating_labels,
+)
+from eegscroll.skip.models import get_models
+from eegscroll.skip.windows import covered_mask, cut_windows
 
 # Where the retrained model is saved
-MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "latest.joblib"
+MODEL_PATH = ROOT / "models" / "latest.joblib"
 
 # The one model we use, chosen in advance (picking the best of several inflates the score)
 MODEL = "logistic_regression"
 
 # 8 EEG features: relative theta/alpha/beta and engagement on the forehead sensors.
-# No blink/webcam features, so the model can't win on eye movements.
+# No blink features, so the model can't win on eye movements.
 FEATURES = [f"{ch}_{f}" for ch in ("AF7", "AF8") for f in ("theta_rel", "alpha_rel", "beta_rel", "engagement")]
 
 
@@ -86,10 +110,6 @@ def session_features(
         [band_power(windows, SFREQ, BRAIN), robust_features(windows, SFREQ, BRAIN), artifact_features(flags)],
         axis=1,
     )
-
-    # Add face features when the webcam ran
-    if session.frames is not None:
-        X = pd.concat([X, webcam_features(session.frames, videos, window_s)], axis=1)
     return videos, X
 
 

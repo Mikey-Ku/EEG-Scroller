@@ -16,10 +16,17 @@ import time
 import numpy as np
 from scipy.signal import welch
 
-from eegscroll.clean import FLAT_UV, JAW_BAND, JAW_UV, LOOSE_UV, bandpass, band_filter
-from eegscroll.control import DEFAULT_BLINK_SIGN, DEFAULT_BLINK_UV, blink_peaks, find_double_blinks, frontal_slow, load_calibration
+from eegscroll.clean import FLAT_UV, JAW_BAND, JAW_UV, LOOSE_UV, band_filter, bandpass
+from eegscroll.couch.blinks import (
+    DEFAULT_BLINK_SIGN,
+    DEFAULT_BLINK_UV,
+    blink_peaks,
+    find_double_blinks,
+    frontal_slow,
+    load_calibration,
+)
+from eegscroll.couch.gestures import LEFT_SIGN, TILT_DEG, TILT_REST_S, head_roll
 from eegscroll.data import CHANNELS, SFREQ
-from eegscroll.gestures import LEFT_SIGN, TILT_DEG, TILT_REST_S, head_roll
 from eegscroll.eeg_sources import make_source
 from eegscroll.fit_check import GOOD_UV
 

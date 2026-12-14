@@ -3,21 +3,22 @@
 Double blink = next reel. Clench and HOLD the jaw ~1 s = pause/play.
 Tilt head left and back = previous reel; right and back = like
 (accelerometer, needs `muselsl stream --acc`).
-A quick clench is not enough on purpose: strong blinks also raise
-the ear-sensor signal for up to ~0.45 s (seen in calibration data).
-
-Jaw threshold follows your resting level: while watching Reels it was
-about 2x the calibration rest (12/1 sessions), so a fixed one misfired.
-A hold ends only when the signal drops near rest again (hysteresis).
+A short clench is ignored: a strong blink also jolts the ear sensors.
+The jaw start/end lines follow your recent resting level (two set points).
 """
 
+import numpy as np
 import pandas as pd
 
-import numpy as np
-
-from eegscroll.clean import BRAIN, JAW_BAND, TEMPORAL, band_filter, _moving_rms
+from eegscroll.clean import BRAIN, JAW_BAND, TEMPORAL, _moving_rms, band_filter
 from eegscroll.clock import now
-from eegscroll.control import DEFAULT_BLINK_SIGN, DEFAULT_BLINK_UV, IGNORE_FIRST_S, find_double_blinks, frontal_slow
+from eegscroll.couch.blinks import (
+    DEFAULT_BLINK_SIGN,
+    DEFAULT_BLINK_UV,
+    IGNORE_FIRST_S,
+    find_double_blinks,
+    frontal_slow,
+)
 from eegscroll.data import CHANNELS, SFREQ
 from eegscroll.eeg_sources import EEGSource
 

@@ -1,14 +1,18 @@
-"""Evaluate and retrain on every saved session in data/sessions/."""
+"""Test and retrain the skip model on every saved session in data/sessions/.
+
+Run: python scripts/run_session.py --real-only
+     python scripts/run_session.py --real-only --labels time   (5-second rule instead of k/j ratings)
+"""
 
 import argparse
 
-from eegscroll.labels import GAP_S, LABELS, STAY_S, WINDOW_S
-from eegscroll.train import retrain
+from eegscroll.skip.labels import GAP_S, LABELS, STAY_S, WINDOW_S
+from eegscroll.skip.train import retrain
 
 
 def main() -> None:
     # Same settings record.py uses by default
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--real-only", action="store_true", help="skip simulated-EEG sessions")
     parser.add_argument("--window", type=float, default=WINDOW_S, help="seconds of EEG from reel start")
     parser.add_argument("--stay", type=float, default=STAY_S, help="stayed this long = watch, sooner = skip")

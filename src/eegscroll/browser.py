@@ -2,11 +2,11 @@
 
 import threading
 from collections.abc import Callable
-from pathlib import Path
 
 import pandas as pd
 
 from eegscroll.clock import now, unix_to_clock_offset
+from eegscroll.data import ROOT
 
 REELS_URL = "https://www.instagram.com/reels/"
 
@@ -14,7 +14,7 @@ REELS_URL = "https://www.instagram.com/reels/"
 RATING_NAMES = {"k": "liked", "j": "didn't like"}
 
 # Saved login, so you sign in only once
-PROFILE_DIR = Path(__file__).resolve().parents[2] / ".browser_profile"
+PROFILE_DIR = ROOT / ".browser_profile"
 
 # Runs inside every page; reports to Python
 WATCHER_JS = r"""
@@ -226,16 +226,21 @@ class ReelWatcher:
         max_reels: int | None = None,
         tv: bool = False,
     ) -> None:
+        # Everything logged this session, on the shared clock
         self.keys: list[dict] = []
         self.videos: list[dict] = []
         self.auto_scrolls: list[dict] = []
+        self.commands: list[dict] = []
+
+        # Who scrolls, when to stop, how to show it
         self.decide = decide
         self.max_reels = max_reels
         self.stop = threading.Event()
+        self.tv = tv
+
+        # Browser time -> shared clock; last reel left; status on screen
         self._offset = unix_to_clock_offset()
         self._left: dict | None = None
-        self.tv = tv
-        self.commands: list[dict] = []
         self._shown_status: str | None = None
 
     def handle(self, event: dict) -> None:

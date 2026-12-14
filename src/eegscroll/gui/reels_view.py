@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 import objc
 from AppKit import NSApplication, NSView
-from Foundation import NSURL, NSURLRequest, NSUUID, NSMakeRect, NSObject, NSProcessInfo
+from Foundation import NSURL, NSUUID, NSMakeRect, NSObject, NSProcessInfo, NSURLRequest
 
 # WebKit keeps cookies under ~/Library/WebKit/<process name>/, and that name is
 # "python" or "python3" depending on how the app was started. Fix it, so the
@@ -21,9 +21,9 @@ from PySide6.QtGui import QWindow
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from WebKit import (
     WKUserScript,
+    WKWebsiteDataStore,
     WKWebView,
     WKWebViewConfiguration,
-    WKWebsiteDataStore,
 )
 
 from eegscroll.browser import WATCHER_JS

@@ -1,7 +1,10 @@
-"""End-to-end demo on fake data. Run: python scripts/run_synthetic.py"""
+"""Check the skip-prediction code on fake sessions with a hidden alpha effect.
 
-from eegscroll.synthetic import make_synthetic_session
-from eegscroll.train import build_dataset, evaluate
+Run: python scripts/run_synthetic.py   (the model should beat chance here)
+"""
+
+from eegscroll.skip.synthetic import make_synthetic_session
+from eegscroll.skip.train import build_dataset, evaluate
 
 N_SESSIONS = 5
 

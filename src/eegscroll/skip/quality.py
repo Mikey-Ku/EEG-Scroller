@@ -6,12 +6,11 @@ import numpy as np
 from scipy.signal import butter, sosfiltfilt, welch
 
 from eegscroll.data import CHANNELS, SFREQ, load_session
-from eegscroll.train import session_features
+from eegscroll.skip.train import session_features
 
 GOOD_UV, POOR_UV = 50.0, 100.0  # 1-40 Hz signal size per channel
 BURST_UV = 150.0  # a second this noisy is movement or loose contact
 HUM_RATIO = 0.5  # 60 Hz power vs 1-40 Hz power
-BLINK_CUTOFF = 0.3  # same as features.py
 
 
 def session_report(folder: Path) -> tuple[str, list[str]]:
@@ -54,22 +53,6 @@ def session_report(folder: Path) -> tuple[str, list[str]]:
             lines.append(f"  noisy seconds (movement/contact): {bursts} of {per_sec.shape[1]}")
             if bursts > 0.2 * per_sec.shape[1]:
                 problems.append(f"{bursts} s of large artifacts: sit still, relax face and jaw.")
-
-    # Webcam
-    face = s.frames
-    if face is None or face.empty:
-        lines.append("Webcam: none")
-        problems.append("No webcam data.")
-    else:
-        fps = len(face) / max(length, 1e-9)
-        seen = float(face["face"].mean())
-        blink = face["blink"].dropna()
-        blinks = int(((blink > BLINK_CUTOFF).astype(int).diff() == 1).sum())
-        lines.append(f"Webcam: {len(face)} frames ({fps:.0f} fps), face {seen:.0%}, {blinks} blinks")
-        if face["t"].iloc[-1] < meta["end"] - 2:
-            problems.append(f"Webcam stopped {face['t'].iloc[-1] - meta['start']:.0f} s into the session.")
-        if seen < 0.8:
-            problems.append(f"Face found in only {seen:.0%} of frames.")
 
     # Reels and labels, exactly as training will see them
     n_reels = len(s.videos)

@@ -4,8 +4,7 @@ Run: python scripts/inspect_session.py data/sessions/<id>
      python scripts/inspect_session.py data/sessions/<id> --start 30 --seconds 60
      python scripts/inspect_session.py data/sessions/<id> --seconds 0   (whole session)
 
-Prints contact quality, blink and jaw counts, and how well EEG blinks
-match webcam blinks. Saves <session>/inspect.png.
+Prints contact quality and blink and jaw counts. Saves <session>/inspect.png.
 """
 
 import argparse
@@ -15,14 +14,10 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
 
 from eegscroll.clean import artifact_masks, bandpass, blink_onsets
 from eegscroll.data import CHANNELS, SFREQ, load_session
-from eegscroll.train import session_features
-
-WEBCAM_BLINK_CUTOFF = 0.3  # same as features.py
-MATCH_S = 0.3  # EEG blink counts as matched if a webcam blink is this close
+from eegscroll.skip.train import session_features
 
 
 def main() -> None:
@@ -46,14 +41,6 @@ def main() -> None:
         print(f"  {ch}: {100 * masks['bad_by_channel'][c].mean():.0f}% bad contact")
     print(f"  EEG blinks: {len(blinks)} ({len(blinks) / max(minutes, 1e-9):.1f}/min)")
     print(f"  jaw/muscle: {100 * masks['jaw'].mean():.0f}% of time")
-
-    # Compare with webcam blinks when the camera ran
-    if session.frames is not None:
-        face = session.frames[session.frames["face"] == 1]
-        closed = (face["blink"] > WEBCAM_BLINK_CUTOFF).astype(int)
-        cam_blinks = face["t"].to_numpy()[np.flatnonzero(closed.diff() == 1)]
-        matched = sum(np.abs(cam_blinks - b).min() <= MATCH_S for b in blinks) if len(cam_blinks) else 0
-        print(f"  webcam blinks: {len(cam_blinks)}; EEG blinks with a webcam blink within {MATCH_S} s: {matched}/{len(blinks)}")
 
     # Labeled reels for coloring the start lines
     videos, _ = session_features(session, 3.0, 0.9, labels="time", clean=True)

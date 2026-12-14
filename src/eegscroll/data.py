@@ -11,8 +11,9 @@ import pandas as pd
 CHANNELS: list[str] = ["TP9", "AF7", "AF8", "TP10"]
 SFREQ: float = 256.0
 
-# Where record.py saves session folders
-SESSIONS_DIR = Path(__file__).resolve().parents[2] / "data" / "sessions"
+# Repo folder; recordings live in data/ (never committed)
+ROOT = Path(__file__).resolve().parents[2]
+SESSIONS_DIR = ROOT / "data" / "sessions"
 
 
 # Raw EEG on the shared clock
@@ -28,7 +29,6 @@ class Recording:
 class Session:
     recording: Recording
     videos: pd.DataFrame  # one row per reel start: t, video_id, duration
-    frames: pd.DataFrame | None = None  # webcam rows; None without camera
     keys: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=["t", "key"]))
     meta: dict = field(default_factory=dict)
     auto_scrolls: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=["t", "video_id", "watched"]))
@@ -44,11 +44,9 @@ def save_session(session: Session, out_dir: Path) -> None:
     eeg.insert(0, "t", rec.eeg_times)
     eeg.to_csv(out_dir / "eeg.csv", index=False, float_format="%.6f")
 
-    # Browser events and webcam rows
+    # Browser events: reel starts and key presses
     session.videos.to_csv(out_dir / "videos.csv", index=False)
     session.keys.to_csv(out_dir / "keys.csv", index=False)
-    if session.frames is not None:
-        session.frames.to_csv(out_dir / "face.csv", index=False, float_format="%.4f")
 
     # Scrolls made by the program, not the viewer
     if len(session.auto_scrolls):
@@ -66,12 +64,8 @@ def load_session(folder: Path) -> Session:
     eeg = pd.read_csv(folder / "eeg.csv")
     keys = pd.read_csv(folder / "keys.csv")
     rec = Recording(meta["session_id"], eeg[CHANNELS].to_numpy().T, eeg["t"].to_numpy())
-
-    # Webcam file only exists if camera worked
-    face_path = folder / "face.csv"
-    frames = pd.read_csv(face_path) if face_path.exists() else None
     videos = pd.read_csv(folder / "videos.csv", dtype={"video_id": str})
-    session = Session(rec, videos, frames, keys, meta)
+    session = Session(rec, videos, keys, meta)
 
     # Auto-scroll file only exists for auto-scrolled sessions
     auto_path = folder / "auto_scrolls.csv"

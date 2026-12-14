@@ -1,4 +1,4 @@
-"""EEG Scroller app: headset, live EEG, webcam, session controls, and Reels in one window."""
+"""Desktop recording app: headset, live EEG, session controls and Reels in one window."""
 
 import shutil
 import sys
@@ -7,11 +7,10 @@ from pathlib import Path
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QProcess, QSettings, Qt, QTimer
-from PySide6.QtGui import QAction, QFont, QImage, QKeySequence, QPixmap
+from PySide6.QtCore import QProcess, Qt, QTimer
+from PySide6.QtGui import QAction, QFont, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
-    QComboBox,
     QFormLayout,
     QGridLayout,
     QGroupBox,
@@ -35,9 +34,8 @@ from eegscroll.data import CHANNELS, SESSIONS_DIR, SFREQ
 from eegscroll.gui.eeg_monitor import SIM_STREAM, EEGMonitor, bandpass, run_fake_stream
 from eegscroll.gui.muse_process import MuseProcess
 from eegscroll.gui.reels_view import ReelsView
-from eegscroll.quality import session_report
 from eegscroll.session import new_session_id, save_recorded
-from eegscroll.webcam import WebcamRecorder, default_camera, list_cameras
+from eegscroll.skip.quality import session_report
 
 PLOT_S = 5.0  # seconds of EEG on screen
 PLOT_UV = 150.0  # y range, +/- microvolts
@@ -47,33 +45,8 @@ PANEL_W = 460  # control column width; Reels gets the rest
 PLACES = {"TP9": "left ear", "AF7": "left forehead", "AF8": "right forehead", "TP10": "right ear"}
 
 COLORS = {"good": "#2e9d4f", "ok": "#d39b1c", "poor": "#d0453b", "off": "#8a8f98"}
-RETRAIN_CODE = "from eegscroll.train import retrain; retrain(real_only=True)"
+RETRAIN_CODE = "from eegscroll.skip.train import retrain; retrain(real_only=True)"
 
-
-CAMERA_BLOCKED = (
-    "Camera access is blocked. Allow it for the app you launched this from "
-    "(Terminal, or Claude) in System Settings > Privacy & Security > Camera, then restart."
-)
-
-
-def request_camera(done) -> None:
-    """Ask macOS for camera access from the main thread; done(granted) may run on any thread.
-
-    OpenCV asks from its own thread, which macOS ignores, so the prompt never shows.
-    """
-    from AVFoundation import AVCaptureDevice, AVMediaTypeVideo
-
-    status = AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeVideo)
-    if status == 3:  # authorized
-        done(True)
-    elif status == 0:  # not asked yet: show the macOS prompt
-
-        def answered(granted) -> None:  # WebKit/AVFoundation blocks must return None
-            done(bool(granted))
-
-        AVCaptureDevice.requestAccessForMediaType_completionHandler_(AVMediaTypeVideo, answered)
-    else:  # denied or restricted
-        done(False)
 
 
 def dot(color: str) -> str:
@@ -92,12 +65,9 @@ class MainWindow(QMainWindow):
         self.watcher: ReelWatcher | None = None
         self.session_id = ""
         self.t_start = 0.0
-        self.last_saved: Path | None = None
 
         # Background inputs, alive for the whole app
         self.eeg = EEGMonitor(SIM_STREAM if simulate else None)
-        self.settings = QSettings("EEGScroller", "app")
-        self.cam = WebcamRecorder(self._saved_camera())
         self.muse = MuseProcess(self)
         self._fake_stop = threading.Event()
         self.retrain_proc: QProcess | None = None
@@ -109,9 +79,6 @@ class MainWindow(QMainWindow):
 
         # Start inputs, then refresh the panel 20 times a second
         self.eeg.start()
-        self.camera_allowed: bool | None = None  # set by the macOS prompt, started in _refresh
-        self.camera_started = False
-        request_camera(lambda granted: setattr(self, "camera_allowed", granted))
         if simulate:
             threading.Thread(target=run_fake_stream, args=(self._fake_stop,), daemon=True).start()
             self.muse_status = "Simulated EEG"
@@ -171,28 +138,6 @@ class MainWindow(QMainWindow):
                 p.getAxis("bottom").setStyle(showValues=False)
             self.curves.append(p.plot(pen=pg.mkPen("#2b5fab", width=1)))
 
-        # Webcam preview
-        cam_box = QGroupBox("Webcam")
-        cam_col = QVBoxLayout(cam_box)
-        self.camera_box = QComboBox()
-        for cam in list_cameras():
-            self.camera_box.addItem(cam["name"], cam)
-            if cam["index"] == self.cam.camera_index:
-                self.camera_box.setCurrentIndex(self.camera_box.count() - 1)
-        self.camera_box.currentIndexChanged.connect(self._switch_camera)
-        cam_col.addWidget(self.camera_box)
-        cv = QHBoxLayout()
-        cam_col.addLayout(cv)
-        self.cam_view = QLabel("starting...")
-        self.cam_view.setFixedSize(192, 108)
-        self.cam_view.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.cam_view.setStyleSheet("background:#222; color:#bbb")
-        self.cam_label = QLabel()
-        self.cam_label.setTextFormat(Qt.TextFormat.RichText)
-        self.cam_label.setWordWrap(True)
-        cv.addWidget(self.cam_view)
-        cv.addWidget(self.cam_label, 1)
-
         # Session controls
         s_box = QGroupBox("Session")
         sv = QVBoxLayout(s_box)
@@ -236,7 +181,6 @@ class MainWindow(QMainWindow):
         col.addWidget(box)
         col.addWidget(s_box)
         col.addWidget(self.plot, 1)
-        col.addWidget(cam_box)
         col.addWidget(self.log_box)
 
         scroll = QScrollArea()
@@ -258,6 +202,7 @@ class MainWindow(QMainWindow):
 
     def _build_edit_menu(self) -> None:
         """Edit menu, so Cmd+C/V/X/A/Z also work inside the embedded Reels page."""
+        # Menu label, shortcut, WebKit action, Qt widget method
         menu = self.menuBar().addMenu("Edit")
         items = [
             ("Undo", QKeySequence.StandardKey.Undo, "undo:", "undo"),
@@ -355,66 +300,6 @@ class MainWindow(QMainWindow):
         for i, c in enumerate(self.curves):
             c.setData(rel, np.clip(y[i, keep], -PLOT_UV, PLOT_UV))
 
-    # ---------- webcam ----------
-
-    def _refresh_cam(self) -> None:
-        # Start the camera once macOS says yes
-        if self.camera_allowed and not self.camera_started:
-            self.camera_started = True
-            self.cam.start()
-        elif self.camera_allowed is False:
-            self.cam.error = CAMERA_BLOCKED
-        elif self.camera_allowed is None:
-            self.cam_view.setText("waiting...")
-            self.cam_label.setText(f"{dot(COLORS['off'])} waiting for camera permission (check for a macOS prompt)")
-            return
-        if self.cam.error:
-            self.cam_view.setText("no camera")
-            self.cam_label.setText(f"{dot(COLORS['poor'])} {self.cam.error}")
-            return
-        frame, row = self.cam.latest_frame, self.cam.latest_row
-        if frame is not None:
-            rgb = np.ascontiguousarray(frame[:, :, ::-1])
-            h, w, _ = rgb.shape
-            img = QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888)
-            self.cam_view.setPixmap(
-                QPixmap.fromImage(img).scaled(self.cam_view.size(), Qt.AspectRatioMode.KeepAspectRatio)
-            )
-        if row is None:
-            self.cam_label.setText(f"{dot(COLORS['off'])} starting camera...")
-            return
-        age = now() - row["t"]
-        if age > 2:
-            self.cam_label.setText(f"{dot(COLORS['poor'])} camera stopped {age:.0f} s ago (another app using it?)")
-        elif not row["face"]:
-            self.cam_label.setText(f"{dot(COLORS['ok'])} no face found: face the camera, check the light")
-        else:
-            blink = row["blink"]
-            state = "blink" if blink > 0.3 else "eyes open"
-            self.cam_label.setText(f"{dot(COLORS['good'])} face found<br>{state} ({blink:.2f})")
-
-        # Between sessions, don't keep old webcam rows
-        if self.watcher is None and len(self.cam.rows) > 600:
-            self.cam.rows.clear()
-
-    def _saved_camera(self) -> int:
-        """Camera picked last time (by id, since numbers can shift), else the built-in one."""
-        saved = self.settings.value("camera_id", "")
-        match = [c["index"] for c in list_cameras() if c["id"] == saved]
-        return match[0] if match else default_camera()
-
-    def _switch_camera(self, _row: int) -> None:
-        cam = self.camera_box.currentData()
-        if cam is None or cam["index"] == self.cam.camera_index:
-            return
-        self.settings.setValue("camera_id", cam["id"])
-        if self.camera_started:
-            self.cam.stop()
-        self.cam = WebcamRecorder(cam["index"])
-        self.camera_started = False  # _refresh_cam starts it
-        self.cam_view.clear()
-        self.log(f"Webcam: {cam['name']}")
-
     # ---------- sessions ----------
 
     def _on_reel_event(self, event: dict) -> None:
@@ -450,47 +335,42 @@ class MainWindow(QMainWindow):
         self.watcher = ReelWatcher()
         self.t_start = now()
         self.eeg.begin_recording()
-        self.cam.rows.clear()
         self.reel_list.clear()
         self.start_btn.setText("Stop session")
         self.start_btn.setStyleSheet("background:#d0453b; color:white")
         self.name_edit.setEnabled(False)
-        self.camera_box.setEnabled(False)  # same camera for the whole session
         self.log(f"Recording {self.session_id}. Move on with k = liked or j = didn't like (down arrow = no opinion); Stop or q to end.")
         self.reels.focus_page()
 
     def stop_session(self) -> Path:
         """Stop recording and save; returns the session folder."""
+        # Freeze the recording, then save it like record.py does
         t_end = now()
         watcher, self.watcher = self.watcher, None
         eeg_data, eeg_times = self.eeg.end_recording(self.t_start, t_end)
-        frames = None
-        if self.camera_started and not self.cam.error:
-            frames = self.cam.to_frame()
-            frames = frames[frames["t"] >= self.t_start].reset_index(drop=True)
         folder = save_recorded(
             self.session_id,
             "simulated" if self.simulate else "muse",
             eeg_data,
             eeg_times,
             watcher,
-            frames,
             self.t_start,
             t_end,
             url=self.url,
             notes=self.notes_edit.text(),
             root=self.sessions_dir,
         )
-        self.last_saved = folder
+
+        # Back to the idle panel
         self.start_btn.setText("Start session")
         self.start_btn.setStyleSheet("")
         self.name_edit.setEnabled(True)
-        self.camera_box.setEnabled(True)
         self.log(f"Saved {folder.name}: {len(watcher.videos)} reels, {eeg_times.size} EEG samples")
         return folder
 
     def review_session(self, folder: Path) -> None:
         """Show the quality report; keep, keep and retrain, or delete."""
+        # Quality report for the saved folder
         try:
             text, problems = session_report(folder)
         except Exception as exc:
@@ -498,6 +378,7 @@ class MainWindow(QMainWindow):
         verdict = "Looks good." if not problems else "Problems:\n" + "\n".join(f"- {p}" for p in problems)
         self.log(text + "\n" + verdict)
 
+        # Ask what to do with it
         box = QMessageBox(self)
         box.setWindowTitle("Session saved")
         box.setText(f"{folder.name}\n\n{verdict}")
@@ -507,6 +388,8 @@ class MainWindow(QMainWindow):
         delete_btn = box.addButton("Delete", QMessageBox.ButtonRole.DestructiveRole)
         box.setDefaultButton(retrain_btn)
         box.exec()
+
+        # Delete, or keep and maybe retrain
         if box.clickedButton() is delete_btn:
             shutil.rmtree(folder)
             self.log(f"Deleted {folder.name}")
@@ -532,7 +415,6 @@ class MainWindow(QMainWindow):
     def _refresh(self) -> None:
         self._refresh_headset()
         self._refresh_plot()
-        self._refresh_cam()
         if self.watcher is not None:
             elapsed = now() - self.t_start
             self.session_label.setText(
@@ -555,8 +437,6 @@ class MainWindow(QMainWindow):
         self.muse.stop()
         self._fake_stop.set()
         self.eeg.stop()
-        if self.camera_started:
-            self.cam.stop()
         event.accept()
 
 

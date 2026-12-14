@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from eegscroll.data import CHANNELS, SFREQ, Recording, Session
-from eegscroll.labels import STAY_S, WINDOW_S
+from eegscroll.skip.labels import STAY_S, WINDOW_S
 
 
 def make_synthetic_session(
@@ -14,7 +14,7 @@ def make_synthetic_session(
     window_s: float = WINDOW_S,
     seed: int = 0,
 ) -> Session:
-    """A Session like record.py saves, minus webcam.
+    """A Session like record.py saves.
 
     alpha_effect = 0 means no real signal; models should
     score near chance (0.5 balanced accuracy).
@@ -54,4 +54,4 @@ def make_synthetic_session(
     keys = pd.DataFrame({"t": starts[1:] - 0.05, "key": np.where(watched, "k", "j")})  # rate, then move on
     rec = Recording(session_id, eeg, t)
     meta = {"session_id": session_id, "eeg_source": "synthetic", "sfreq": SFREQ, "channels": CHANNELS}
-    return Session(rec, videos, None, keys, meta)
+    return Session(rec, videos, keys, meta)

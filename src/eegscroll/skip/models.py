@@ -8,7 +8,6 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 
-
 def get_models() -> dict[str, BaseEstimator]:
     """Return {name: unfitted model}."""
     return {

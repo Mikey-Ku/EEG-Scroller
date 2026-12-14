@@ -1,4 +1,4 @@
-"""EEG band power, noise-robust metrics and webcam features per video."""
+"""Per-reel EEG features: band power, noise-robust metrics, artifact counts."""
 
 import numpy as np
 import pandas as pd
@@ -6,8 +6,6 @@ from scipy.signal import welch
 from scipy.spatial.distance import pdist
 
 from eegscroll.clean import band_filter
-
-from eegscroll.labels import WINDOW_S
 
 # Frequency bands in Hz: (low, high)
 BANDS: dict[str, tuple[float, float]] = {
@@ -142,28 +140,3 @@ def zscore_within_session(features: pd.DataFrame, session_ids: pd.Series) -> pd.
     std = by_session.transform("std", ddof=0).replace(0, 1.0)
     return (features - mean) / std
 
-
-def webcam_features(frames: pd.DataFrame, videos: pd.DataFrame, window_s: float = WINDOW_S) -> pd.DataFrame:
-    """Per-video face features from the per-frame webcam table.
-
-    Uses the same [start, start + window_s) window as the EEG.
-    """
-    rows = []
-    for start in videos["start_time"]:
-        # Frames inside this video's window
-        w = frames[(frames["t"] >= start) & (frames["t"] < start + window_s)]
-        face = w[w["face"] == 1]
-        if face.empty:
-            rows.append({"face_present": 0.0, "blink_rate": np.nan, "head_motion": np.nan})
-            continue
-
-        # Blink = eyes-closed score rising past 0.3
-        closed = (face["blink"] > 0.3).astype(int)
-        blinks = int((closed.diff() == 1).sum())
-
-        # Head motion: average angle change per frame
-        motion = (face["yaw"].diff().abs() + face["pitch"].diff().abs()).mean()
-        rows.append(
-            {"face_present": len(face) / max(len(w), 1), "blink_rate": blinks / window_s, "head_motion": motion}
-        )
-    return pd.DataFrame(rows)

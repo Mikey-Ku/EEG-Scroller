@@ -10,10 +10,7 @@ muselsl>=2.5
 bitstring>=4,<5  # muselsl 2.5 breaks on bitstring 5
 # Browser control for Instagram Reels
 playwright>=1.44
-# Webcam capture and face tracking
-opencv-python>=4.9
-mediapipe>=0.10.14
-# Plots for inspect_session.py
+# Plots: inspect_session.py, plot_calibration.py, live_view.py
 matplotlib>=3.8
 # Installs our own package (src/eegscroll)
 -e .
@@ -21,4 +18,3 @@ matplotlib>=3.8
 PySide6>=6.7
 pyqtgraph>=0.13
 pyobjc-framework-WebKit>=10; sys_platform == "darwin"
-pyobjc-framework-AVFoundation>=10; sys_platform == "darwin"

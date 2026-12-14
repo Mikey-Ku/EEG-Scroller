@@ -1,4 +1,4 @@
-"""EEG inputs: a simulated Muse now, the real Muse later."""
+"""EEG inputs: the real Muse over LSL, or a simulated one for testing."""
 
 import threading
 

@@ -27,10 +27,9 @@ def main() -> None:
     parser.add_argument("--jaw-sensitivity", type=float, default=1.0, help=">1 = easier jaw hold, <1 = stricter")
     args = parser.parse_args()
 
-    # Gesture control, full screen, no webcam, no retraining
+    # Gesture control, full screen, no retraining
     record_session(
         args.eeg,
-        use_webcam=False,
         notes=args.notes,
         control="gestures",
         fit_check=not args.no_fit_check,

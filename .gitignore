@@ -1,15 +1,12 @@
+# Python environment and build files
 .venv/
 __pycache__/
 *.egg-info/
 .pytest_cache/
-# Raw recordings stay local, never committed
-data/raw/*
-!data/raw/.gitkeep
-# Recorded sessions, trained models, browser login
-data/sessions/
-data/calibration/
+# Recordings, calibrations, trained models, browser login: stay local
+data/
 models/
 .browser_profile/
-# Sessions taken out of training (kept, not committed)
-data/excluded/
+# Editor and OS files
+.claude/
 .DS_Store
