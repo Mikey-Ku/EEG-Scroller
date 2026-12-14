@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from eegscroll.browser import REELS_URL, ReelWatcher
+from eegscroll.browser import RATING_NAMES, REELS_URL, ReelWatcher
 from eegscroll.clock import now
 from eegscroll.data import CHANNELS, SESSIONS_DIR, SFREQ
 from eegscroll.gui.eeg_monitor import SIM_STREAM, EEGMonitor, bandpass, run_fake_stream
@@ -428,6 +428,12 @@ class MainWindow(QMainWindow):
             self.reel_list.addItem(f"{len(self.watcher.videos)}. {length}  {v['caption'][:40]}")
             self.reel_list.scrollToBottom()
 
+        # Show the rating next to the reel it belongs to
+        rating = RATING_NAMES.get(str(event.get("key", "")).lower()) if event["type"] == "key" else None
+        item = self.reel_list.item(self.reel_list.count() - 1)
+        if rating and item is not None:
+            item.setText(f"{item.text()}  [{rating}]")
+
     def _toggle_session(self) -> None:
         if self.watcher is None:
             self.start_session()
@@ -450,7 +456,7 @@ class MainWindow(QMainWindow):
         self.start_btn.setStyleSheet("background:#d0453b; color:white")
         self.name_edit.setEnabled(False)
         self.camera_box.setEnabled(False)  # same camera for the whole session
-        self.log(f"Recording {self.session_id}. Scroll with the arrow keys; Stop or q to end.")
+        self.log(f"Recording {self.session_id}. Move on with k = liked or j = didn't like (down arrow = no opinion); Stop or q to end.")
         self.reels.focus_page()
 
     def stop_session(self) -> Path:

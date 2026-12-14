@@ -28,7 +28,9 @@ function step() {
   if (i >= plan.length) { log.textContent += "done, pressing q\n"; setTimeout(() => key("q"), 500); return; }
   vids[i].classList.add("on"); vids[i].play();
   log.textContent += `reel ${i+1}: ${plan[i]} s\n`;
-  setTimeout(() => { key("ArrowDown"); i++; step(); }, plan[i] * 1000);
+  // Rate as you leave: k = liked (watched), j = didn't like (skipped), arrow = no opinion
+  const rate = plan[i] >= 5 ? "k" : plan[i] >= 3 ? "j" : "ArrowDown";
+  setTimeout(() => { key(rate); i++; step(); }, plan[i] * 1000);
 }
 setTimeout(step, 1000);
 </script></body></html>

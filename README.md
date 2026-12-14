@@ -114,6 +114,13 @@ All `t` values use the same LSL clock, so streams line up.
 | `synthetic.py` | Fake sessions with a known effect, for checking the pipeline |
 
 ### Labeling rules
+**Default: your rating.** Move on from each reel with **`k` = liked** or **`j` = didn't like**
+(both scroll down and flash a label; down arrow = no opinion, not used for training).
+Each reel's label is the last `k`/`j` pressed while it was on screen. Sessions without ratings are skipped.
+`python scripts/run_session.py --labels time` uses the older watch-time rule below instead.
+With only one rated session, the model is tested on 5 time blocks of it instead of held-out sessions.
+
+Watch-time rule (`--labels time`), and the timing rules both use:
 - A reel ends when the next reel appears (URL changes). The last reel of a session is dropped (it wasn't scrolled away).
 - Reels whose video never played (ads, photos, stalls) are dropped, but they still end the reel before them.
 - Each reel's EEG window is its **first 1 s** (`WINDOW_S` in `labels.py`, `--window`).
