@@ -1,13 +1,12 @@
 """Live Muse viewer: see what the headset reads, as it reads it.
 
-Run: muselsl stream --lsltime --acc      (other terminal, keep it open)
+Run: muselsl stream --lsltime            (other terminal, keep it open)
      python scripts/live_view.py           (real Muse)
      python scripts/live_view.py --eeg sim (no headset)
      python scripts/live_view.py --save live.png --wait 10   (one frame to a file)
 
 Things to try: blink, double blink, clench your jaw, close your eyes
-for 20 s (alpha should rise), raise your eyebrows, tilt your head
-to each shoulder (head roll should say LEFT / RIGHT the right way round).
+for 20 s (alpha should rise) and raise your eyebrows.
 """
 
 import argparse
@@ -25,7 +24,6 @@ from eegscroll.couch.blinks import (
     frontal_slow,
     load_calibration,
 )
-from eegscroll.couch.gestures import LEFT_SIGN, TILT_DEG, TILT_REST_S, head_roll
 from eegscroll.data import CHANNELS, SFREQ
 from eegscroll.eeg_sources import make_source
 from eegscroll.fit_check import GOOD_UV
@@ -167,21 +165,12 @@ def build(source, calib: dict | None, scale: float):
         jaw = np.sqrt((fast**2).mean(axis=-1)).max()
         recent_doubles = sum(times[-1] - d < 2 for d in seen_doubles)
 
-        # Head roll vs the last 10 s (accelerometer, if streamed)
-        acc, _ = source.recent_acc(TILT_REST_S)
-        tilt = "no accelerometer (muselsl stream --acc)"
-        if acc.shape[1]:
-            roll = head_roll(acc)
-            r = roll[-1] - np.median(roll)
-            side = "LEFT" if np.sign(r) == LEFT_SIGN else "RIGHT"
-            tilt = f"head roll {r:+5.0f}°  {side if abs(r) > TILT_DEG else ''}"
         info.set_text(
             f"jaw RMS {jaw:5.1f} µV  {'JAW TENSION' if jaw > JAW_UV else ''}\n"
             f"blinks in view {len(peaks)}\n"
             f"double blinks total {len(seen_doubles)}  {'<<< DOUBLE BLINK' if recent_doubles else ''}\n"
             f"alpha {rel['alpha']:.2f}  beta {rel['beta']:.2f}  theta {rel['theta']:.2f}\n"
-            f"engagement beta/(alpha+theta) {rel['beta'] / (rel['alpha'] + rel['theta']):.2f}\n"
-            f"{tilt}"
+            f"engagement beta/(alpha+theta) {rel['beta'] / (rel['alpha'] + rel['theta']):.2f}"
         )
 
     return fig, update

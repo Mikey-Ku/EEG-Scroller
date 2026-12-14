@@ -1,7 +1,6 @@
 # EEG-Scroller
 Watch Instagram Reels on a TV and control them with a Muse 2 EEG headband, no hands:
-**double blink** for the next reel, **hold your jaw clenched** to pause or play,
-**tilt your head** left to go back or right to like.
+**double blink** for the next reel and **hold your jaw clenched** to pause or play.
 
 Final project for Data Structures & Algorithms (Olin, Fall 2026) by Michael Ku and David Barsoum.
 
@@ -41,7 +40,7 @@ src/eegscroll/
   session.py              records browser + EEG together and saves the session
   couch/                  Couch Mode
     blinks.py             double-blink detection and the saved calibration
-    gestures.py           double blink, jaw hold, head tilt, contact status
+    gestures.py           double blink, jaw hold, contact status
     calibration.py        cued protocol and the threshold search
   skip/                   passive skip prediction
     labels.py             one skip/watch row per reel (k/j rating or 5-second rule)
@@ -66,7 +65,7 @@ Recordings, calibrations and trained models stay on your computer in `data/` and
 
 ## Couch Mode
 ```bash
-muselsl stream --lsltime --acc            # terminal 1, leave it open (--acc = head tilts)
+muselsl stream --lsltime                  # terminal 1, leave it open
 python scripts/calibrate.py --eeg muse    # terminal 2, once per wear: sets your thresholds
 python scripts/couch.py                   # full-screen Reels; press q to stop
 python scripts/couch.py --eeg sim         # try the screen without a headset
@@ -75,13 +74,10 @@ python scripts/couch.py --eeg sim         # try the screen without a headset
 |---|---|
 | Double blink | Next reel |
 | Clench jaw and **hold** ~1 s, then let go | Pause / play |
-| Tilt head to the left shoulder and straight back | Previous reel (also undoes a wrong "next") |
-| Tilt head to the right shoulder and straight back | Like |
 
 Mirror the laptop to the TV (HDMI or AirPlay). A dot in the corner shows headset contact
 (green good, orange adjust the fit, red no signal); each command flashes a big label.
 Jaw too hard to trigger? `--jaw-sensitivity 1.15`. Too many false pauses? `0.85`.
-If left and right tilts are swapped, check the head-roll line in `live_view.py` and flip `LEFT_SIGN` in `couch/gestures.py`.
 
 Calibration plays sound cues (eyes open 60 s, eyes closed 60 s, 10 blinks, 10 double blinks,
 5 jaw holds), prints a report and saves `data/calibration/latest.json`, which Couch Mode loads.
@@ -90,7 +86,7 @@ Look for: alpha ratio above 1.2, double blinks caught 9-10/10, jaw holds 5/5, no
 Other tools:
 ```bash
 python scripts/gesture_test.py        # spoken cues while Reels play, then hits and false commands
-python scripts/live_view.py           # traces, contact, blinks, spectrum and head roll, live
+python scripts/live_view.py           # traces, contact, blinks and spectrum, live
 python scripts/plot_calibration.py    # redraw the report figures from the latest calibration
 ```
 
@@ -102,7 +98,6 @@ python scripts/plot_calibration.py    # redraw the report figures from the lates
 | Scored gesture test, live while Reels played | double blink 6/8, jaw hold 8/8, 1 unasked command |
 | Same test replayed after the 70% second-blink rule | double blink 7/8, jaw hold 8/8, 2 unasked |
 | Gesture-controlled sessions (7 sessions, ~35 min) | 128 next, 38 pause, 27 play sent by the headset |
-| Head tilt | not scored yet |
 
 ## Passive skip prediction
 Record sessions while you scroll normally and rate each reel as you leave it:
@@ -152,7 +147,7 @@ Every recording is saved to `data/sessions/<date-time>[_name]/`. All `t` values 
 | `videos.csv` | `t, video_id, duration, caption`, one row per reel; `duration` is empty if the video never played (ad, photo, stall) |
 | `keys.csv` | `t, key`, every key press |
 | `auto_scrolls.csv` | `t, video_id, watched`, scrolls the program made (`--auto-scroll` only) |
-| `commands.csv`, `acc.csv` | Couch Mode: `t, video_id, action` per headset command; `t, x, y, z` accelerometer |
+| `commands.csv` | Couch Mode: `t, video_id, action` per headset command |
 | `cues.csv` | gesture test: `t, cue` per spoken cue |
 | `meta.json` | session id, EEG source (`simulated` or `muse`), calibration used, notes |
 

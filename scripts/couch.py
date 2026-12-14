@@ -1,12 +1,11 @@
 """Couch mode: watch Reels on a TV, control them with the headset.
 
-Run: muselsl stream --lsltime --acc      (other terminal, keep it open)
+Run: muselsl stream --lsltime            (other terminal, keep it open)
      python scripts/calibrate.py --eeg muse   (once per wear; sets your thresholds)
      python scripts/couch.py
      python scripts/couch.py --eeg sim        (check the screen without a headset)
 
 Double blink = next reel. Clench jaw and HOLD ~1 s = pause / play.
-Tilt head left and back = previous reel; right and back = like.
 Jaw too hard to trigger? --jaw-sensitivity 1.3 (30% easier). Too many
 false pauses? --jaw-sensitivity 0.8.
 Put the laptop screen on the TV (HDMI or AirPlay screen mirroring).

@@ -184,16 +184,6 @@ HUD_JS = r"""
     togglePause: () => { const v = mainVideo(); if (!v) return 'none';
       if (v.paused) { v.play(); return 'play'; } v.pause(); return 'pause'; },
 
-    // Click the biggest heart beside the main video (comment hearts are smaller)
-    like: () => { const v = mainVideo(); if (!v) return 'none';
-      const r = v.getBoundingClientRect();
-      const beside = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.bottom > r.top && b.top < r.bottom; };
-      const heart = [...document.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]')].filter(beside)
-        .sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
-      if (!heart) return 'no like button';
-      if (heart.getAttribute('aria-label') === 'Unlike') return 'liked';
-      (heart.closest('[role="button"], button') || heart.parentElement).click();
-      return 'like'; },
   };
   const mount = () => document.body.append(box, toast);
   document.body ? mount() : addEventListener('DOMContentLoaded', mount);
@@ -203,11 +193,8 @@ HUD_JS = r"""
 # What each command does and the toast it shows
 TOASTS = {
     "next": "\u23ed Next",
-    "prev": "\u23ee Back",
     "play": "\u25b6 Play",
     "pause": "\u23f8 Pause",
-    "like": "\u2665 Like",
-    "liked": "\u2665 Already liked",
 }
 
 
@@ -216,7 +203,7 @@ class ReelWatcher:
 
     decide(reel, watched_s) -> True makes the watcher scroll on;
     this is where the EEG model plugs in later. None = scroll by hand.
-    decide may also return "next", "prev", "pause" or "like" (couch mode);
+    decide may also return "next" or "pause" (couch mode);
     tv=True opens full screen with the status/toast overlay.
     """
 
@@ -274,7 +261,7 @@ class ReelWatcher:
         if reel is self._left:
             return  # already scrolled; waiting for the next reel to appear
 
-        # True means "next"; couch mode can also say prev/pause/like
+        # True means "next"; couch mode can also say "pause"
         watched = now() - reel["t"]
         action = self.decide(reel, watched)
         if action is True:
@@ -287,12 +274,8 @@ class ReelWatcher:
             page.keyboard.press("ArrowDown")
             self._left = reel
             self.auto_scrolls.append({"t": now(), "video_id": reel["video_id"], "watched": watched})
-        elif action == "prev":
-            page.keyboard.press("ArrowUp")  # no _left: on the first reel nothing changes
         elif action == "pause":
             action = page.evaluate("window.__hud ? window.__hud.togglePause() : 'none'")
-        elif action == "like":
-            action = page.evaluate("window.__hud ? window.__hud.like() : 'none'")
         self.commands.append({"t": now(), "video_id": reel["video_id"], "action": action})
         print(f"  command: {action}")
         if self.tv:

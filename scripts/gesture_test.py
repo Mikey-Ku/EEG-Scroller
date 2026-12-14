@@ -1,13 +1,11 @@
 """Scored gesture test: spoken cues while Reels play, then hit/false counts.
 
-Run: muselsl stream --lsltime --acc    (other terminal, keep it open)
+Run: muselsl stream --lsltime          (other terminal, keep it open)
      python scripts/gesture_test.py     (~4 min of cues)
      python scripts/gesture_test.py --jaw-sensitivity 1.15
 
-Your Mac says "double blink", "hold jaw", "tilt left", "tilt right" or
-"just watch". Do what it says, hands off the keyboard. Hold the jaw until
-the Pause/Play label shows, then let go. Tilt = head to the shoulder and
-straight back up. Tilt right really likes the reel.
+Your Mac says "double blink", "hold jaw" or "just watch". Do what it says,
+hands off the keyboard. Hold the jaw until the Pause/Play label shows, then let go.
 It ends by itself after the last cue. Cues go to cues.csv in the session folder.
 """
 
@@ -23,7 +21,6 @@ from eegscroll.session import record_session
 
 # Cue plan: shuffled, with a pause between cues
 CUES = ["double blink"] * 8 + ["hold jaw"] * 8 + ["just watch"] * 4
-TILT_CUES = ["tilt left"] * 5 + ["tilt right"] * 5  # only with an accelerometer
 GAP_S: tuple[float, float] = (8.0, 12.0)
 START_DELAY_S: float = 12.0  # time to log in / let the page load
 
@@ -32,8 +29,6 @@ ANSWER_S: float = 6.0  # cue + reaction + gesture took 3-5 s
 EXPECT = {
     "double blink": {"next"},
     "hold jaw": {"pause", "play"},
-    "tilt left": {"prev"},
-    "tilt right": {"like", "liked", "no like button"},
     "just watch": set(),
 }
 
@@ -43,12 +38,8 @@ def run_cues(watcher, cues: list[dict]) -> None:
     if watcher.stop.wait(START_DELAY_S):
         return
 
-    # Tilt cues only if the accelerometer is streaming by now
-    has_acc = watcher.decide.source.recent_acc(1.0)[1].size > 0
-    plan = CUES + (TILT_CUES if has_acc else [])
+    plan = list(CUES)
     random.shuffle(plan)
-    if not has_acc:
-        print("  (no accelerometer: skipping tilt cues)")
     for i, cue in enumerate(plan):
         cues.append({"t": now(), "cue": cue})
         print(f"  cue {i + 1}/{len(plan)}: {cue}")

@@ -86,7 +86,7 @@ def record_session(
     return save_recorded(
         session_id, eeg.name, eeg_data, eeg_times, watcher, t_start, t_end,
         url=url, notes=notes, scroll_after=scroll_after, root=root,
-        extra_meta=couch, acc=eeg.acc_arrays(),
+        extra_meta=couch,
     )
 
 
@@ -110,11 +110,10 @@ def save_recorded(
     scroll_after: float | None = None,
     root: Path = SESSIONS_DIR,
     extra_meta: dict | None = None,
-    acc: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> Path:
     """Save one recorded session to root/<id>/ and print a summary.
 
-    extra_meta: more meta.json fields (couch mode); acc: (samples x 3, times).
+    extra_meta: more meta.json fields (couch mode).
     """
     keys = watcher.keys_frame()
     meta = {
@@ -141,12 +140,9 @@ def save_recorded(
     out = root / session_id
     save_session(session, out)
 
-    # Couch-mode commands and head motion, for checking false triggers later
+    # Couch-mode commands, for checking false triggers later
     if watcher.commands:
         pd.DataFrame(watcher.commands).to_csv(out / "commands.csv", index=False)
-    if acc is not None and acc[1].size:
-        xyz, acc_t = acc
-        pd.DataFrame({"t": acc_t, "x": xyz[:, 0], "y": xyz[:, 1], "z": xyz[:, 2]}).to_csv(out / "acc.csv", index=False)
     print(
         f"Saved {out}\n  {len(watcher.videos)} reels, {len(keys)} key presses, "
         f"{len(watcher.auto_scrolls)} auto scrolls, {eeg_times.size} EEG samples"

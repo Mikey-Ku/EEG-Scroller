@@ -1,8 +1,6 @@
-"""Headset gestures for couch mode: double blink, jaw hold, head tilt.
+"""Headset gestures for couch mode: double blink and jaw hold.
 
 Double blink = next reel. Clench and HOLD the jaw ~1 s = pause/play.
-Tilt head left and back = previous reel; right and back = like
-(accelerometer, needs `muselsl stream --acc`).
 A short clench is ignored: a strong blink also jolts the ear sensors.
 The jaw start/end lines follow your recent resting level (two set points).
 """
@@ -32,13 +30,6 @@ JAW_ON_X: float = 2.0
 JAW_OFF_X: float = 1.2
 JAW_FLOOR_OFF: float = 0.75
 JAW_BASELINE_S: float = 30.0
-
-# Head tilt: roll past 20° from rest, back within 2 s
-TILT_DEG: float = 20.0
-TILT_BACK_S: float = 2.0
-TILT_REST_S: float = 10.0  # resting roll = median of the last 10 s
-ROLL_AXIS: int = 1  # Muse accelerometer Y = left/right
-LEFT_SIGN: int = 1  # roll sign when tilting left; check with live_view
 
 # After any command, ignore gestures this long
 REFRACTORY_S: float = 1.5
@@ -101,29 +92,6 @@ def jaw_holds(rms: np.ndarray, times: np.ndarray, on_uv, off_uv, hold_s: float =
     return np.asarray(out)
 
 
-def head_roll(acc: np.ndarray) -> np.ndarray:
-    """Side-to-side head angle in degrees, from gravity on the Y axis."""
-    g = np.linalg.norm(acc, axis=0)
-    return np.degrees(np.arcsin(np.clip(acc[ROLL_AXIS] / np.maximum(g, 1e-6), -1, 1)))
-
-
-def head_tilts(roll: np.ndarray, times: np.ndarray, rest: float) -> list[tuple[float, str]]:
-    """(time back, "left"/"right") for each tilt past TILT_DEG that came back quickly.
-
-    Firing on the way back means leaning or lying down never counts.
-    """
-    out: list[tuple[float, str]] = []
-    start = None
-    for r, t in zip(roll - rest, times):
-        if start is None and abs(r) > TILT_DEG:
-            start, side = t, "left" if np.sign(r) == LEFT_SIGN else "right"
-        elif start is not None and abs(r) < TILT_DEG / 2:
-            if t - start <= TILT_BACK_S:
-                out.append((float(t), side))
-            start = None
-    return out
-
-
 def contact_spread(eeg: np.ndarray, sfreq: float = SFREQ, ch_names: list[str] = CHANNELS) -> np.ndarray:
     """Median 1 s spread of AF7/AF8 at 13-30 Hz (blinks barely reach it)."""
     brain = [ch_names.index(c) for c in BRAIN]
@@ -154,8 +122,7 @@ class GestureControl:
         self.log: list[dict] = []
         print(
             f"Gestures: double blink > {self.blink_uv:.0f} µV = next; "
-            f"jaw hold > max({self.jaw_uv:.1f} µV, {self.jaw_on_x:.1f}x rest) for {JAW_HOLD_S} s = pause; "
-            f"head tilt > {TILT_DEG:.0f}° left = back, right = like"
+            f"jaw hold > max({self.jaw_uv:.1f} µV, {self.jaw_on_x:.1f}x rest) for {JAW_HOLD_S} s = pause"
         )
 
     def _refresh(self, t: float) -> None:
@@ -189,17 +156,6 @@ class GestureControl:
         since = max(self.last_fire + REFRACTORY_S, reel["t"] + IGNORE_FIRST_S)
         if times[-1] < since:
             return None
-
-        # Head tilt first: moving the head can shake the forehead sensors
-        acc, acc_t = self.source.recent_acc(TILT_REST_S)
-        if acc_t.size:
-            roll = head_roll(acc)
-            rest = float(np.median(roll))
-            tilts = [side for t, side in head_tilts(roll, acc_t, rest) if t > since]
-            if tilts:
-                return self._fire("prev" if tilts[-1] == "left" else "like", times[-1])
-            if abs(roll[-1] - rest) > TILT_DEG / 2:
-                return None  # head still out: wait for it to come back
 
         # Double blink: next reel
         doubles = find_double_blinks(frontal_slow(eeg), times, self.blink_uv, self.blink_sign, after=since)
