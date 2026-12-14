@@ -10,6 +10,9 @@ from eegscroll.clock import now, unix_to_clock_offset
 
 REELS_URL = "https://www.instagram.com/reels/"
 
+# Rating keys (also scroll on): k = liked, j = didn't like
+RATING_NAMES = {"k": "liked", "j": "didn't like"}
+
 # Saved login, so you sign in only once
 PROFILE_DIR = Path(__file__).resolve().parents[2] / ".browser_profile"
 
@@ -23,13 +26,58 @@ WATCHER_JS = r"""
   // Precise Unix time in seconds
   const now = () => (performance.timeOrigin + performance.now()) / 1000;
 
-  // Log key presses, ignoring typing in text boxes
+  // Log key presses, ignoring typing in text boxes.
+  // Rating keys: k = liked, j = didn't like; both also move to the next reel.
   document.addEventListener('keydown', (e) => {
     const el = e.target;
     const tag = (el.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || el.isContentEditable) return;
     window.eegReport({ type: 'key', t: now(), key: e.key });
+    const rating = { k: '\u{1F44D} liked', j: "\u{1F44E} didn't like" }[(e.key || '').toLowerCase()];
+    if (rating && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      toast(rating);
+      nextReel();
+    }
   }, true);
+
+  // Short label so you see the rating counted
+  const toast = (text) => {
+    let el = document.getElementById('__eegToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = '__eegToast';
+      el.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:2147483647;' +
+        'font:600 22px system-ui;color:#fff;background:rgba(0,0,0,.7);padding:8px 18px;border-radius:16px;' +
+        'pointer-events:none;transition:opacity .3s';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.opacity = 1;
+    clearTimeout(el.__timer);
+    el.__timer = setTimeout(() => { el.style.opacity = 0; }, 700);
+  };
+
+  // Element that scrolls the reels feed
+  const scroller = (v) => {
+    for (let el = v && v.parentElement; el; el = el.parentElement) {
+      const s = getComputedStyle(el).overflowY;
+      if ((s === 'auto' || s === 'scroll') && el.scrollHeight > el.clientHeight) return el;
+    }
+    return document.scrollingElement;
+  };
+
+  // Next reel: send the page an ArrowDown; if nothing scrolled, scroll the feed by one screen
+  const nextReel = () => {
+    const box = scroller(mainVideo());
+    const before = box ? box.scrollTop : 0;
+    document.dispatchEvent(new KeyboardEvent('keydown',
+      { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, which: 40, bubbles: true }));
+    setTimeout(() => {
+      if (box && box.scrollTop === before) box.scrollBy({ top: box.clientHeight, behavior: 'smooth' });
+    }, 400);
+  };
 
   // How much of a video is on screen
   const visibleArea = (v) => {
@@ -38,6 +86,10 @@ WATCHER_JS = r"""
     const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
     return w * h;
   };
+
+  // Most visible video, playing or not
+  const mainVideo = () =>
+    [...document.querySelectorAll('video')].sort((a, b) => visibleArea(b) - visibleArea(a))[0] || null;
 
   // Most visible playing video, or null
   const playingVideo = () => {
@@ -194,6 +246,9 @@ class ReelWatcher:
             self.keys.append({"t": t, "key": event["key"]})
             if event["key"] in ("q", "Q"):
                 self.stop.set()
+            rating = RATING_NAMES.get(str(event["key"]).lower())
+            if rating:
+                print(f"    rated: {rating}")
         elif event["type"] == "video":
             # Duration is None when the reel's video never played (ad, photo, stall)
             duration = event["duration"]

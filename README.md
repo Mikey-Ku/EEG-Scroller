@@ -170,9 +170,11 @@ All `t` values use the same LSL clock, so streams line up.
 ### Noise handling
 Consumer EEG is mostly artifact. The rules, borrowed from open Muse 2 projects
 ([neuroscope](https://github.com/dopalici/neuroscope), [neurofeedback-muse](https://github.com/matpb/neurofeedback-muse)),
-live as constants at the top of `clean.py`:
+live as constants at the top of `clean.py`. They apply to the feature sweep and the inspect plot
+(`clean=True` in `train.session_features`); the trained model (`run_session.py`) keeps its fixed setup:
+the 8 forehead band-power features on the raw signal.
 - **Contact gate.** Each 1 s chunk of each channel is bad if its spread is under 1.5 µV (no contact) or over 90 µV (loose).
-  A reel window touching a bad chunk is dropped from training. `retrain` prints how many.
+  A reel window touching a bad chunk is dropped from the sweep, which prints how many.
 - **Blinks and jaw are features, not rejects.** A blink is a 0.5-6 Hz swing over 90 µV on AF7/AF8;
   jaw tension is 20-44 Hz RMS over 28 µV on TP9/TP10. Each reel gets `eeg_blink_count`, `eeg_blink_frac`, `jaw_frac`.
 - **Metrics that resist noise** (after [Libert & Van Hulle 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC7514236/)):
@@ -188,6 +190,13 @@ python scripts/sweep_metrics.py --synthetic            # sanity check: alpha fea
 Tune the thresholds on the inspect plot of a real Muse session before trusting the sweep.
 
 ### Labeling rules
+**Default: your rating.** Move on from each reel with **`k` = liked** or **`j` = didn't like**
+(both scroll down and flash a label; down arrow = no opinion, not used for training).
+Each reel's label is the last `k`/`j` pressed while it was on screen. Sessions without ratings are skipped.
+`python scripts/run_session.py --labels time` uses the older watch-time rule below instead.
+With only one rated session, the model is tested on 5 time blocks of it instead of held-out sessions.
+
+Watch-time rule (`--labels time`), and the timing rules both use:
 - A reel ends when the next reel appears (URL changes). The last reel of a session is dropped (it wasn't scrolled away).
 - Reels whose video never played (ads, photos, stalls) are dropped, but they still end the reel before them.
 - Each reel's EEG window is its **first 1 s** (`WINDOW_S` in `labels.py`, `--window`).

@@ -51,7 +51,7 @@ def make_synthetic_session(
     videos = pd.DataFrame(
         {"t": starts, "video_id": [str(i) for i in range(n_videos + 1)], "duration": np.append(durations, 30.0)}
     )
-    keys = pd.DataFrame({"t": starts[1:], "key": "ArrowDown"})
+    keys = pd.DataFrame({"t": starts[1:] - 0.05, "key": np.where(watched, "k", "j")})  # rate, then move on
     rec = Recording(session_id, eeg, t)
     meta = {"session_id": session_id, "eeg_source": "synthetic", "sfreq": SFREQ, "channels": CHANNELS}
     return Session(rec, videos, None, keys, meta)

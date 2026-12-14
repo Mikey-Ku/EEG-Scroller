@@ -22,7 +22,8 @@ TOTAL_RANGE: tuple[float, float] = (1.0, 40.0)
 
 def _spectrum(x: np.ndarray, sfreq: float) -> tuple[np.ndarray, np.ndarray, float]:
     """Welch PSD along the last axis -> (freqs, psd, bin width)."""
-    nperseg = min(x.shape[-1], int(sfreq))
+    # Up to 2 s segments (same as 1 s for 1 s windows; longer windows get finer bins)
+    nperseg = min(x.shape[-1], int(2 * sfreq))
     freqs, psd = welch(x, fs=sfreq, nperseg=nperseg, axis=-1)
     return freqs, psd, freqs[1] - freqs[0]
 

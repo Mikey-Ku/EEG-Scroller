@@ -12,6 +12,11 @@ WINDOW_S: float = 1.0  # EEG used per reel: the first second after it starts
 GAP_S: float = 0.5  # ignore the last half second before a scroll (planning the key press)
 STAY_S: float = 5.0  # stayed this long = WATCH, left sooner = SKIP
 
+# Labels: "rating" = the key you pressed to move on (k = liked, j = didn't like);
+# "time" = the old rule (stayed STAY_S = WATCH)
+LABELS: str = "rating"
+RATING_KEYS: dict[str, int] = {"k": WATCH, "j": SKIP}
+
 
 def label_video(watch_time: float, video_duration: float, stay_s: float = STAY_S) -> int:
     """SKIP if left before stay_s; reels shorter than that count as watched if finished."""
@@ -61,3 +66,14 @@ def build_video_table(
     # Window must fit inside the video, and end gap_s before the scroll
     keep = (table["video_duration"] >= window_s) & (table["watch_time"] >= window_s + gap_s)
     return table[keep].reset_index(drop=True)
+
+
+def rating_labels(videos: pd.DataFrame, keys: pd.DataFrame) -> np.ndarray:
+    """Label per reel from the last j/k pressed while it was on screen; NaN if unrated."""
+    pressed = keys[keys["key"].astype(str).str.lower().isin(RATING_KEYS)]
+    out = np.full(len(videos), np.nan)
+    for i, (start, end) in enumerate(zip(videos["start_time"], videos["end_time"])):
+        on_reel = pressed[(pressed["t"] >= start) & (pressed["t"] <= end)]
+        if len(on_reel):
+            out[i] = RATING_KEYS[str(on_reel["key"].iloc[-1]).lower()]
+    return out

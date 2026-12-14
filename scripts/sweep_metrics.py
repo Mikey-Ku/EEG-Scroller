@@ -61,7 +61,7 @@ def main() -> None:
         sessions = [make_synthetic_session(f"syn{i}", seed=i) for i in range(5)]
     else:
         sessions = load_all_sessions(real_only=args.real_only)
-    X, y, groups, videos = build_dataset(sessions)
+    X, y, groups, videos = build_dataset(sessions, labels="time", features=None, clean=True)
     print(f"{len(sessions)} sessions, {len(videos)} usable reels, {int(y.sum())} skips, {X.shape[1]} features")
     if len(videos) < 6 or len(np.unique(y)) < 2:
         print("Need at least six reels with both labels.")

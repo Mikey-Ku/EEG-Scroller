@@ -3,7 +3,7 @@ version: 1
 system:
   id: eeg-scroller
   name: EEG Scroller
-  description: Records Muse 2 EEG, webcam and reel timing while you scroll Instagram Reels, then tests whether the first 3 s of EEG predicts skip vs. watch.
+  description: Records Muse 2 EEG, webcam and reel timing while you scroll Instagram Reels, then tests whether the first second of EEG predicts skip vs. watch (stayed 5 s).
 people:
   - id: viewer
     name: Viewer
@@ -82,7 +82,7 @@ containers:
     components:
       - id: dataset-builder
         name: Labels & windows
-        description: Turns saved sessions into labeled reels and cuts the first 3 s of EEG from each.
+        description: Turns saved sessions into labeled reels (watch = stayed 5 s) and cuts the first 1 s of EEG from each, never the 0.5 s before a scroll.
         code:
           - file: src/eegscroll/train.py
             symbol: build_dataset
@@ -121,10 +121,12 @@ containers:
             symbol: main
       - id: quality-report
         name: Session quality report
-        description: Checks a saved session's EEG contact, hum, webcam and usable reels.
+        description: Checks a saved session's EEG contact, hum, webcam and usable reels; plots a session for eyeballing.
         code:
           - file: src/eegscroll/quality.py
             symbol: session_report
+          - file: scripts/plot_session.py
+            symbol: main
   - id: sessions-store
     name: Session Recordings
     type: storage

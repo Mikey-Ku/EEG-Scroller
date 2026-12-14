@@ -56,7 +56,7 @@ def main() -> None:
         print(f"  webcam blinks: {len(cam_blinks)}; EEG blinks with a webcam blink within {MATCH_S} s: {matched}/{len(blinks)}")
 
     # Labeled reels for coloring the start lines
-    videos, _ = session_features(session, 3.0, 0.9)
+    videos, _ = session_features(session, 3.0, 0.9, labels="time", clean=True)
     label_at = dict(zip(videos["start_time"], videos["label"]))
 
     # Plot span
